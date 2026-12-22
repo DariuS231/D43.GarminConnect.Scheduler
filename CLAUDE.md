@@ -28,7 +28,7 @@ pnpm run package:chrome # clean, build app/src/index.tsx without content hash, c
 
 ## CI and release
 
-`.github/workflows/test.yml` runs `test:tz` and `package:chrome` on every pull request to `master`. Every push to `master` triggers `.github/workflows/build.yml`. It runs `test:tz`, then `package:chrome`, overwrites `dist/manifest.json`'s `version` with `2.0.<run_number>`, zips the result and publishes a GitHub Release. Because of that override, the `version` in `app/extension/manifest.json` and in `package.json` is not the shipped version.
+Work branches target `develop`; `develop` is merged into `master` to release. `.github/workflows/test.yml` runs `test:tz` and `package:chrome` on every pull request to `develop` or `master`. Every push to `master` triggers `.github/workflows/build.yml`. It runs `test:tz`, then `package:chrome`, overwrites `dist/manifest.json`'s `version` with `2.0.<run_number>`, zips the result and publishes a GitHub Release. Because of that override, the `version` in `app/extension/manifest.json` and in `package.json` is not the shipped version.
 
 ## Architecture
 
