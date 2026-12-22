@@ -28,6 +28,8 @@ jobs:
         node-version: ${{ matrix.node-version }}
         cache: "pnpm"
     - run: pnpm install
+    - name: Unit tests (UTC, America/Los_Angeles, Asia/Tokyo)
+      run: pnpm run test:tz
     - run: pnpm run package:chrome
     - name: Update dist/manifest.json
       run: echo "`jq '.version="${{env.VERSION}}"' dist/manifest.json`" > dist/manifest.json

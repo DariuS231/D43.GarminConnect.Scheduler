@@ -25,7 +25,9 @@
     "allowSyntheticDefaultImports": true,
     /*  Emit interop between CommonJS and ES modules */
     "esModuleInterop": true,
-    "downlevelIteration": true
+    "downlevelIteration": true,
+    /* Don't type-check .d.ts files in node_modules (vitest/@types/node need a newer TS) */
+    "skipLibCheck": true
   },
   "include": [
     "app/src/**/*"

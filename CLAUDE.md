@@ -14,18 +14,21 @@ Use **pnpm** (Node 20), as CI does. `pnpm-lock.yaml` is the only lockfile.
 pnpm install
 pnpm start              # Parcel dev server on app/index.html (localhost, mock data)
 pnpm run lint           # eslint over app/src (ts, tsx)
+pnpm test               # vitest, once, in the local timezone
+pnpm run test:tz        # vitest in UTC, America/Los_Angeles and Asia/Tokyo (what CI runs)
+pnpm test app/src/providers/workouts/workouts.provider.test.tsx -t "schedules"   # one file / one test (no `--`: vitest ignores filters after it)
 pnpm run package:chrome # clean, build app/src/index.tsx without content hash, copy manifest + logos into dist/
 ```
 
 - Load `dist/` as an unpacked extension in `chrome://extensions` to test against real Garmin Connect.
 - `package:chrome` must use `buildJs` (`--no-content-hash`), because the manifest references the fixed names `index.js` and `index.css`. `pnpm run build` (HTML entry, hashed) is only for the dev page.
-- There is **no test suite** and no test runner configured.
-- `pnpm run lint` does not pass on the existing code: there are about 1,200 errors, mostly `standard` style rules (single quotes, no trailing commas) that the code doesn't follow. `npx tsc --noEmit -p .` also reports 14 existing errors. Parcel doesn't type-check, so builds still succeed. Don't treat these as regressions, but don't add new ones.
+- Tests use Vitest with jsdom (`vitest.config.mts`) and sit next to the code as `*.test.ts(x)`. Provider tests render the provider inside a fake `GarminApiContext` from `app/src/test/garminApiMock.tsx`, read the context through a capture component, and call actions inside `act()`. Anything touching dates must pass under `test:tz`: timezones west of UTC are where off-by-one-day bugs show up.
+- `pnpm run lint` does not pass on the existing code: there are about 1,200 errors, mostly `standard` style rules (single quotes, no trailing commas) that the code doesn't follow. `npx tsc --noEmit -p .` also reports 13 existing errors (`skipLibCheck` is on because vitest's types need a newer TypeScript than 4.9). Parcel doesn't type-check, so builds still succeed. Don't treat these as regressions, but don't add new ones.
 - `.env` sets `SASS_PATH=./app/src/assets/styles` so SCSS can import `_base.scss` without relative paths.
 
-## Release
+## CI and release
 
-Every push to `master` triggers `.github/workflows/build.yml`. It runs `package:chrome`, overwrites `dist/manifest.json`'s `version` with `2.0.<run_number>`, zips the result and publishes a GitHub Release. Because of that override, the `version` in `app/extension/manifest.json` and in `package.json` is not the shipped version.
+`.github/workflows/test.yml` runs `test:tz` and `package:chrome` on every pull request to `master`. Every push to `master` triggers `.github/workflows/build.yml`. It runs `test:tz`, then `package:chrome`, overwrites `dist/manifest.json`'s `version` with `2.0.<run_number>`, zips the result and publishes a GitHub Release. Because of that override, the `version` in `app/extension/manifest.json` and in `package.json` is not the shipped version.
 
 ## Architecture
 
