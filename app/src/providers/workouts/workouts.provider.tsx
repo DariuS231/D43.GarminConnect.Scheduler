@@ -96,9 +96,9 @@ export const WorkoutsProvider = (
   };
 
   const deleteSelectedWorkouts = async (): Promise<void> => {
-    const requests = workoutsState.selectedWorkouts.map((id) => {
-      actions.remove(`/workout-service/workout/${id}`);
-    });
+    const requests = workoutsState.selectedWorkouts.map((id) =>
+      actions.remove(`/workout-service/workout/${id}`)
+    );
 
     await Promise.all(requests);
 

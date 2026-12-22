@@ -12,6 +12,9 @@
     "clean": "rimraf ./dist",
     "lint": "npm run lint:code",
     "lint:code": "eslint --ext ts,tsx app/src",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:tz": "TZ=UTC vitest run && TZ=America/Los_Angeles vitest run && TZ=Asia/Tokyo vitest run",
     "start": "parcel app/index.html --open",
     "zip": "npm-build-zip --source=dist"
   },
@@ -19,6 +22,8 @@
   "license": "ISC",
   "devDependencies": {
     "@parcel/transformer-sass": "^2.6.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/chrome": "^0.0.190",
     "@types/react": "^18.0.9",
     "@types/react-dom": "^18.0.5",
@@ -32,12 +37,14 @@
     "eslint-plugin-promise": "^6.0.0",
     "eslint-plugin-react": "^7.30.0",
     "eslint-plugin-react-hooks": "^4.5.0",
+    "jsdom": "^26.1.0",
     "npm-build-zip": "^1.0.3",
     "parcel": "^2.6.0",
     "parcel-bundler": "^1.12.5",
     "rimraf": "^6.1.0",
     "sass": "^1.52.1",
     "typescript": "^4.7.2",
+    "vitest": "^3.2.7",
     "vsc-base": "^0.9.11"
   },
   "dependencies": {
