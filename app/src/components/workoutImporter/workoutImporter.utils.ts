@@ -38,16 +38,16 @@ export const createWorkoutPayload = (uploadedJson: DictionaryString): Dictionary
     }
   });
 
-  let segmentsNumber = uploadedJson["workoutSegments"].length;
-  for (let x = 0; x < segmentsNumber; x++) {
-    let segment = uploadedJson["workoutSegments"][x];
-    for (let y = 0; y < segment["workoutSteps"].length; y++) {
-      let workoutStep = segment["workoutSteps"][y];
+  // Garmin assigns new step ids; clear them at every depth, including inside repeat groups.
+  const clearStepIds = (steps: DictionaryString[] = []) => {
+    steps.forEach((workoutStep) => {
       workoutStep["stepId"] = null;
-      segment["workoutSteps"][y] = workoutStep;
-    }
-    uploadedJson["workoutSegments"][x] = segment;
-  }
+      clearStepIds(workoutStep["workoutSteps"]);
+    });
+  };
+  (uploadedJson["workoutSegments"] as DictionaryString[]).forEach((segment) => {
+    clearStepIds(segment["workoutSteps"]);
+  });
 
   return uploadedJson;
 };

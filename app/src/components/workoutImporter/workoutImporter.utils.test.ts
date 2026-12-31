@@ -37,3 +37,26 @@ describe('createWorkoutPayload', () => {
     expect(stepIds).toEqual([null, null, null]);
   });
 });
+
+describe('createWorkoutPayload with repeat groups', () => {
+  it('clears step ids inside repeat groups at any depth', () => {
+    const payload = createWorkoutPayload({
+      workoutName: 'Repeats',
+      workoutSegments: [{
+        workoutSteps: [{
+          stepId: 30,
+          workoutSteps: [
+            { stepId: 31 },
+            { stepId: 32 },
+            { stepId: 33, workoutSteps: [{ stepId: 34 }] }
+          ]
+        }]
+      }]
+    });
+    type Step = { stepId: number | null; workoutSteps?: Step[] };
+    const ids = (steps: Step[]): Array<number | null> =>
+      steps.flatMap((s) => [s.stepId, ...ids(s.workoutSteps ?? [])]);
+    const segments = payload.workoutSegments as Array<{ workoutSteps: Step[] }>;
+    expect(ids(segments[0].workoutSteps)).toEqual([null, null, null, null, null]);
+  });
+});
