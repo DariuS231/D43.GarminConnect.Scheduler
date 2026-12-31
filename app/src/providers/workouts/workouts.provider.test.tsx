@@ -104,6 +104,19 @@ describe('WorkoutsProvider', () => {
     expect(s.api.actions.post).not.toHaveBeenCalled();
   });
 
+  it('keeps the reloaded list when the selection is cleared right after importing', async () => {
+    s.api.actions.post.mockResolvedValue(undefined);
+    s.api.actions.get.mockResolvedValue([workout(7)]);
+    act(() => s.ctx.current.actions.setSelected(workout(1)));
+    const { importWorkout, setSelected } = s.ctx.current.actions;
+    await act(async () => {
+      await importWorkout({ workoutName: 'x' });
+      setSelected();
+    });
+    expect(s.ctx.current.state.workouts).toEqual([workout(7)]);
+    expect(s.ctx.current.state.selected).toBeUndefined();
+  });
+
   it('imports a workout and reloads the list', async () => {
     s.api.actions.post.mockResolvedValue(undefined);
     s.api.actions.get.mockResolvedValue([workout(7)]);

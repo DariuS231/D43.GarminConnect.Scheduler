@@ -162,6 +162,18 @@ describe('WorkoutTreadmill', () => {
     expect(management.actions.setActive).toHaveBeenCalledWith(WorkoutScreen.List);
   });
 
+  it('stays on the screen and reports the error when saving fails', async () => {
+    const { workouts, management, loading } = setup();
+    workouts.actions.importWorkout.mockRejectedValue(new Error('offline'));
+    await rowWith('1.5 km');
+    fireEvent.click(saveButton());
+
+    expect(await screen.findByText("Couldn't save the treadmill workout to Garmin Connect.")).toBeTruthy();
+    expect(loading.actions.hide).toHaveBeenCalledTimes(2);
+    expect(management.actions.setActive).not.toHaveBeenCalled();
+    expect(saveButton()).toHaveProperty('disabled', false);
+  });
+
   it('cancel returns to the list without saving', async () => {
     const { workouts, management } = setup();
     await rowWith('1.5 km');

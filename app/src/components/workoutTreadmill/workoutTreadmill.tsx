@@ -33,6 +33,7 @@ export const WorkoutTreadmill = (): JSX.Element => {
 
   const [conversion, setConversion] = React.useState<ITreadmillConversion | undefined>();
   const [loadFailed, setLoadFailed] = React.useState(false);
+  const [saveFailed, setSaveFailed] = React.useState(false);
   const [secondsByKey, setSecondsByKey] = React.useState<Record<string, number>>({});
   const [textByKey, setTextByKey] = React.useState<Record<string, string>>({});
   const [invalidKeys, setInvalidKeys] = React.useState<Record<string, boolean>>({});
@@ -46,6 +47,7 @@ export const WorkoutTreadmill = (): JSX.Element => {
     let cancelled = false;
     setConversion(undefined);
     setLoadFailed(false);
+    setSaveFailed(false);
     setTextByKey({});
     setInvalidKeys({});
     loadingCtx.actions.show('Loading workout...');
@@ -123,9 +125,16 @@ export const WorkoutTreadmill = (): JSX.Element => {
       return false;
     }
     const payload = createWorkoutPayload({ ...applyEdits(conversion, secondsByKey), workoutName: name.trim() });
+    setSaveFailed(false);
     loadingCtx.actions.show('Saving treadmill workout...');
-    await actions.importWorkout(payload);
-    loadingCtx.actions.hide();
+    try {
+      await actions.importWorkout(payload);
+    } catch {
+      setSaveFailed(true);
+      return false;
+    } finally {
+      loadingCtx.actions.hide();
+    }
     close();
     return false;
   };
@@ -170,6 +179,9 @@ export const WorkoutTreadmill = (): JSX.Element => {
     >
       {loadFailed && (
         <DialogContentText color="error">Couldn&apos;t load this workout from Garmin Connect.</DialogContentText>
+      )}
+      {saveFailed && (
+        <DialogContentText color="error">Couldn&apos;t save the treadmill workout to Garmin Connect.</DialogContentText>
       )}
       {conversion && !hasConverted && (
         <DialogContentText>This workout has no distance steps with a pace target to convert.</DialogContentText>
