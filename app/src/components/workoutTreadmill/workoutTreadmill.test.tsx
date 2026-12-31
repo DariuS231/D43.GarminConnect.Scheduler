@@ -1,0 +1,173 @@
+import * as React from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import original from './__fixtures__/original.json';
+import { WorkoutTreadmill } from './workoutTreadmill';
+import { IWorkout, IWorkoutsContext, WorkoutsContext } from '../../providers/workouts';
+import { ILoadingContext, LoadingContext } from '../../providers/loading';
+import { IWorkoutsManagementContext, WorkoutScreen, WorkoutsManagementContext } from '../../providers/workoutsManagement';
+import { IGarminStep, IGarminWorkout } from './workoutTreadmill.types';
+
+const pace = { workoutTargetTypeId: 6, workoutTargetTypeKey: 'pace.zone', displayOrder: 6 };
+const distance = { conditionTypeId: 3, conditionTypeKey: 'distance', displayOrder: 3, displayable: true };
+const lapButton = { conditionTypeId: 1, conditionTypeKey: 'lap.button', displayOrder: 1, displayable: true };
+
+const small = (): IGarminWorkout => ({
+  workoutId: 5,
+  ownerId: 7,
+  workoutName: 'Easy',
+  workoutSegments: [{
+    segmentOrder: 1,
+    workoutSteps: [
+      {
+        type: 'ExecutableStepDTO',
+        stepId: 11,
+        stepType: { stepTypeKey: 'interval' },
+        endCondition: distance,
+        endConditionValue: 1500,
+        preferredEndConditionUnit: null,
+        targetType: pace,
+        targetValueOne: 1000 / 330,
+        targetValueTwo: 1000 / 330,
+        description: 'Steady'
+      },
+      {
+        type: 'ExecutableStepDTO',
+        stepId: 12,
+        stepType: { stepTypeKey: 'cooldown' },
+        endCondition: lapButton,
+        endConditionValue: null,
+        targetType: null,
+        description: null
+      }
+    ]
+  }]
+});
+
+const setup = (options: { details?: unknown; fail?: boolean; screen?: WorkoutScreen } = {}) => {
+  const workouts = {
+    state: { selected: { workoutId: 5, workoutName: 'Easy' } as IWorkout, workouts: [], selectedWorkouts: [] },
+    actions: {
+      getWorkoutDetails: options.fail
+        ? vi.fn().mockRejectedValue(new Error('offline'))
+        : vi.fn().mockResolvedValue(options.details ?? small()),
+      importWorkout: vi.fn().mockResolvedValue(undefined),
+      setSelected: vi.fn()
+    }
+  };
+  const loading = { state: { isLoading: false, message: '' }, actions: { show: vi.fn(), hide: vi.fn() } };
+  const management = { state: { activeScreen: options.screen ?? WorkoutScreen.Treadmill }, actions: { setActive: vi.fn() } };
+  render(
+    <WorkoutsContext.Provider value={workouts as unknown as IWorkoutsContext}>
+      <LoadingContext.Provider value={loading as ILoadingContext}>
+        <WorkoutsManagementContext.Provider value={management as IWorkoutsManagementContext}>
+          <WorkoutTreadmill />
+        </WorkoutsManagementContext.Provider>
+      </LoadingContext.Provider>
+    </WorkoutsContext.Provider>
+  );
+  return { workouts, loading, management };
+};
+
+const rowWith = async (text: string): Promise<HTMLElement> => {
+  const rows = await screen.findAllByRole('row');
+  const row = rows.find((r) => r.textContent?.includes(text));
+  if (!row) throw new Error(`no row containing ${text}`);
+  return row;
+};
+const field = (row: HTMLElement, label: 'Pace' | 'Time'): HTMLInputElement =>
+  within(row).getByLabelText(label);
+const saveButton = (): HTMLElement => screen.getByRole('button', { name: 'Save' });
+
+describe('WorkoutTreadmill', () => {
+  it('renders nothing on other screens', () => {
+    const { workouts } = setup({ screen: WorkoutScreen.List });
+    expect(screen.queryByText(/Treadmill version/)).toBeNull();
+    expect(workouts.actions.getWorkoutDetails).not.toHaveBeenCalled();
+  });
+
+  it('shows converted rows with pace and time, and unchanged rows as not converted', async () => {
+    const { loading } = setup({ details: original });
+    const active = await rowWith('12 km');
+    expect(field(active, 'Pace').value).toBe('4:50');
+    expect(field(active, 'Time').value).toBe('58:00');
+    expect((await rowWith('Repeat 10x')).textContent).toContain('Repeat 10x');
+    expect((await rowWith('not converted (not a distance step)'))).toBeTruthy();
+    expect(loading.actions.show).toHaveBeenCalledWith('Loading workout...');
+    expect(loading.actions.hide).toHaveBeenCalled();
+    expect(screen.getByLabelText(/Workout name/)).toHaveProperty('value', 'Tzn-Z2 + Tempo (Treadmill)');
+  });
+
+  it('recomputes time when pace is edited and the total follows', async () => {
+    setup();
+    const row = await rowWith('1.5 km');
+    expect(screen.getByText('Converted total ≈ 8:15')).toBeTruthy();
+    fireEvent.change(field(row, 'Pace'), { target: { value: '6:00' } });
+    expect(field(row, 'Time').value).toBe('9:00');
+    expect(screen.getByText('Converted total ≈ 9:00')).toBeTruthy();
+  });
+
+  it('recomputes pace when time is edited', async () => {
+    setup();
+    const row = await rowWith('1.5 km');
+    fireEvent.change(field(row, 'Time'), { target: { value: '7:30' } });
+    expect(field(row, 'Pace').value).toBe('5:00');
+  });
+
+  it.each(['', '0:00', '5:75', 'abc', '-1:00'])('disables Save for invalid input %j', async (text) => {
+    setup();
+    const row = await rowWith('1.5 km');
+    expect(saveButton()).toHaveProperty('disabled', false);
+    fireEvent.change(field(row, 'Time'), { target: { value: text } });
+    expect(field(row, 'Time').getAttribute('aria-invalid')).toBe('true');
+    expect(saveButton()).toHaveProperty('disabled', true);
+    expect(screen.getByText('Converted total ≈ 8:15')).toBeTruthy();
+  });
+
+  it('disables Save and explains when nothing is convertible', async () => {
+    const details = small();
+    details.workoutSegments[0].workoutSteps = [(details.workoutSegments[0].workoutSteps as IGarminStep[])[1]];
+    setup({ details });
+    expect(await screen.findByText('This workout has no distance steps with a pace target to convert.')).toBeTruthy();
+    expect(saveButton()).toHaveProperty('disabled', true);
+  });
+
+  it('shows an error and hides the loading overlay when loading fails', async () => {
+    const { loading, workouts } = setup({ fail: true });
+    expect(await screen.findByText("Couldn't load this workout from Garmin Connect.")).toBeTruthy();
+    expect(loading.actions.hide).toHaveBeenCalled();
+    expect(saveButton()).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', false);
+    expect(workouts.actions.importWorkout).not.toHaveBeenCalled();
+  });
+
+  it('saves a copy with edited times, the new name and no ids', async () => {
+    const { workouts, management, loading } = setup();
+    const row = await rowWith('1.5 km');
+    fireEvent.change(field(row, 'Time'), { target: { value: '9:00' } });
+    fireEvent.change(screen.getByLabelText(/Workout name/), { target: { value: 'Easy treadmill' } });
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(workouts.actions.importWorkout).toHaveBeenCalledTimes(1));
+    const payload = workouts.actions.importWorkout.mock.calls[0][0] as IGarminWorkout;
+    const steps = payload.workoutSegments[0].workoutSteps as IGarminStep[];
+    expect(payload.workoutName).toBe('Easy treadmill');
+    expect(payload).not.toHaveProperty('workoutId');
+    expect(payload).not.toHaveProperty('ownerId');
+    expect(steps[0].endConditionValue).toBe(540);
+    expect(steps[0].description).toBe('Steady @ 6:00');
+    expect(steps.map((s) => s.stepId)).toEqual([null, null]);
+    expect(loading.actions.show).toHaveBeenCalledWith('Saving treadmill workout...');
+    expect(workouts.actions.setSelected).toHaveBeenCalledWith();
+    expect(management.actions.setActive).toHaveBeenCalledWith(WorkoutScreen.List);
+  });
+
+  it('cancel returns to the list without saving', async () => {
+    const { workouts, management } = setup();
+    await rowWith('1.5 km');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(workouts.actions.importWorkout).not.toHaveBeenCalled();
+    expect(workouts.actions.setSelected).toHaveBeenCalledWith();
+    expect(management.actions.setActive).toHaveBeenCalledWith(WorkoutScreen.List);
+  });
+});
