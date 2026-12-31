@@ -18,7 +18,9 @@
 - New files add no ESLint errors (`npx eslint --ext ts,tsx <files>`) and no `tsc --noEmit -p .` errors. The repo already has 13 type errors and ~1,200 lint errors elsewhere. Don't fix those.
 - Garmin units: distance in **meters**, time in **seconds**, pace target values are **speeds in m/s**. The review screen shows pace **per km** as `m:ss`.
 - Only steps whose end condition is distance **and** whose **primary** target is a pace target with at least one non-zero value are converted. Everything else is copied unchanged.
-- Converted `seconds = Math.round(distanceMeters / speed)`, with `speed = (targetValueOne + targetValueTwo) / 2`, or the single non-zero value if only one is set.
+- Prefilled pace = `Math.round((1000 / speed) / 5) * 5` seconds per km (nearest 5 s/km), with `speed = (targetValueOne + targetValueTwo) / 2`, or the single non-zero value if only one is set. Step `seconds = Math.round(distanceMeters * pace / 1000)`.
+- On save, each converted step's `description` gets ` @ m:ss` appended (the final pace, from the final seconds, rounded to the whole second). A `null` or empty description becomes `@ m:ss`.
+- Lap-button steps, like every other non-eligible step, are kept unchanged.
 - Pace targets are **kept** on converted steps.
 - The default copy name is `` `${workoutName} (Treadmill)` ``. Nothing is saved without the review screen.
 - "Overwrite original" is **not** shown in this stage.
@@ -34,52 +36,49 @@
 
 ---
 
-### Task 1: Capture and verify real Garmin workout samples
+### Task 1: Sample fixtures and verified Garmin constants
 
-This task needs the user. Ask them to use the extension's download button to export:
-(a) a running workout with distance steps, pace ranges and at least one repeat group, and
-(b) a running workout with time-based steps.
-Then ask them for the file paths. Do not start Tasks 3–5 before this task is committed.
+The user supplied a before/after pair in `data/` at the repo root: `data/Tzn-Z2 + Tempo.json` (a TrainingPeaks distance workout with a 10x repeat) and `data/Tzn-Z2 + Tempo-Treadmil.json` (their hand-made treadmill copy). The spec's Data section is already verified against them. `data/` holds personal data and must never be committed.
 
 **Files:**
-- Create: `app/src/components/workoutTreadmill/__fixtures__/distancePaceRepeat.json`
-- Create: `app/src/components/workoutTreadmill/__fixtures__/timeBased.json`
+- Modify: `.gitignore` (add `data/`)
+- Create: `app/src/components/workoutTreadmill/__fixtures__/original.json` (from `Tzn-Z2 + Tempo.json`)
+- Create: `app/src/components/workoutTreadmill/__fixtures__/handmadeTreadmill.json` (from `Tzn-Z2 + Tempo-Treadmil.json`)
 - Create: `app/src/components/workoutTreadmill/workoutTreadmill.garmin.ts`
 - Test: `app/src/components/workoutTreadmill/fixtures.test.ts`
-- Modify: `docs/superpowers/specs/2026-12-31-treadmill-conversion-design.md` (Data assumptions section)
 
 **Interfaces:**
-- Produces: `TIME_END_CONDITION: Record<string, unknown>`, the exact `endCondition` object of a time step, copied from `timeBased.json`. Also `PACE_TARGET_KEY = 'pace.zone'` (or the verified key), and the verified field names used by Task 3: step `type` values for executable and repeat steps, the repeat count field, `endCondition.conditionTypeKey`, `endConditionValue`, `preferredEndConditionUnit`, `targetType.workoutTargetTypeKey`, `targetValueOne`, `targetValueTwo`, and the secondary target field name. Export each verified name or value as a constant from `workoutTreadmill.garmin.ts`: `EXECUTABLE_STEP_TYPE`, `REPEAT_STEP_TYPE`, `REPEAT_COUNT_FIELD`, `DISTANCE_CONDITION_KEY`, and `TIME_PREFERRED_UNIT` (the `preferredEndConditionUnit` value on the sample's time steps, `null` if absent).
+- Produces, from `workoutTreadmill.garmin.ts`: `TIME_END_CONDITION = { conditionTypeId: 2, conditionTypeKey: 'time', displayOrder: 2, displayable: true }`, `PACE_TARGET_KEY = 'pace.zone'`, `DISTANCE_CONDITION_KEY = 'distance'`, `EXECUTABLE_STEP_TYPE = 'ExecutableStepDTO'`, `REPEAT_STEP_TYPE = 'RepeatGroupDTO'`, `REPEAT_COUNT_FIELD = 'numberOfIterations'`, `TIME_PREFERRED_UNIT = null`.
 
-- [ ] **Step 1: Copy the exports into `__fixtures__/` and remove personal data.** Replace `ownerId` with `1`. Delete or blank `author`, `consumer*`, `sharedWithUsers` and any display name or image URL. Then confirm nothing personal is left: `grep -iE "displayName|profileImage|email|fullName" app/src/components/workoutTreadmill/__fixtures__/*.json` should print nothing.
+- [ ] **Step 1: Add `data/` to `.gitignore`, then copy the two files into `__fixtures__/` and remove personal data.** Set `ownerId` to `1` and `author` to `{}`. Set `sharedWithUsers`, `consumer`, `consumerName`, `consumerImageURL`, `consumerWebsiteURL` and `workoutThumbnailUrl` to `null`. Confirm nothing personal is left: `grep -iE "displayName|fullName|profileImg|userProfilePk|email" app/src/components/workoutTreadmill/__fixtures__/*.json` should print nothing, and `git status --short data` should print nothing.
 
 - [ ] **Step 2: Write `fixtures.test.ts` asserting the assumed shape:**
 
 ```ts
-it('distance sample has a repeat group with distance steps and a pace range', () => {
-  const steps = allSteps(distancePaceRepeat);           // recursive flatten, defined in the test
+it('original has a repeat group with distance steps and a pace range', () => {
+  const steps = allSteps(original);           // recursive flatten, defined in the test
   expect(steps.some((s) => s.type === REPEAT_STEP_TYPE && Array.isArray(s.workoutSteps))).toBe(true);
   const paced = steps.filter((s) => s.endCondition?.conditionTypeKey === DISTANCE_CONDITION_KEY
     && s.targetType?.workoutTargetTypeKey === PACE_TARGET_KEY);
   expect(paced.length).toBeGreaterThan(0);
   expect(paced.every((s) => s.targetValueOne > 0 && s.targetValueTwo > 0)).toBe(true);
 });
-it('time sample has a time end condition matching TIME_END_CONDITION', () => {
-  const timed = allSteps(timeBased).filter((s) => s.type === EXECUTABLE_STEP_TYPE);
-  expect(timed.some((s) => expect.objectContaining(TIME_END_CONDITION).asymmetricMatch(s.endCondition))).toBe(true);
+it('handmade treadmill copy uses TIME_END_CONDITION for its converted steps', () => {
+  const timed = allSteps(handmadeTreadmill).filter((s) => s.endCondition?.conditionTypeKey === 'time');
+  expect(timed.length).toBe(8);
+  expect(timed.every((s) => JSON.stringify(s.endCondition) === JSON.stringify(TIME_END_CONDITION))).toBe(true);
 });
 ```
 
-- [ ] **Step 3: Fill `workoutTreadmill.garmin.ts` from what the samples show, and run the test.**
+- [ ] **Step 3: Write `workoutTreadmill.garmin.ts` with the constants above, and run the test.**
 Run: `npx -y pnpm@10 test app/src/components/workoutTreadmill/fixtures.test.ts`
 Expected: PASS.
-If the samples' structure differs from the spec's assumptions in a way that changes the design, stop and report it to the user before continuing. Examples: pace stored as a pace instead of a speed, repeats not nested, no `endConditionValue`. Renamed fields alone are not a reason to stop.
 
-- [ ] **Step 4: Update the spec's "Data assumptions" heading to "Data (verified against samples)" and correct any field that differed. Commit:**
+- [ ] **Step 4: Commit.**
 
 ```bash
-git add app/src/components/workoutTreadmill docs/superpowers/specs
-git commit -m "Add verified Garmin workout samples for treadmill conversion"
+git add .gitignore app/src/components/workoutTreadmill
+git commit -m "Add treadmill conversion fixtures and Garmin constants"
 ```
 
 ### Task 2: Pace and time math
@@ -91,7 +90,8 @@ git commit -m "Add verified Garmin workout samples for treadmill conversion"
 **Interfaces:**
 - Produces:
   - `midpointSpeed(a?: number | null, b?: number | null): number | undefined`: the mean of two positive values; the single positive value if only one is; `undefined` if neither is.
-  - `secondsForDistance(distanceMeters: number, speed: number): number`: `Math.round(distanceMeters / speed)`.
+  - `defaultPaceSecondsPerKm(speed: number): number`: `Math.round((1000 / speed) / 5) * 5`.
+  - `defaultSecondsForDistance(distanceMeters: number, speed: number): number`: `secondsFromPace(distanceMeters, defaultPaceSecondsPerKm(speed))`.
   - `paceSecondsPerKm(distanceMeters: number, seconds: number): number`: `seconds * 1000 / distanceMeters`.
   - `secondsFromPace(distanceMeters: number, paceSecondsPerKm: number): number`: `Math.round(distanceMeters * paceSecondsPerKm / 1000)`.
   - `formatDuration(seconds: number): string`: `m:ss` under an hour, `h:mm:ss` from 3600. Rounds to whole seconds first.
@@ -107,8 +107,15 @@ expect(midpointSpeed(3.2, 0)).toBe(3.2);
 expect(midpointSpeed(null, 3.2)).toBe(3.2);
 expect(midpointSpeed(0, 0)).toBeUndefined();
 expect(midpointSpeed(undefined, null)).toBeUndefined();
-expect(secondsForDistance(1000, midpointSpeed(1000 / 290, 1000 / 310)!)).toBe(300);   // 4:50–5:10/km → 5:00
-expect(secondsForDistance(400, 1000 / 390)).toBe(156);                                 // 6:30/km → 2:36
+expect(defaultPaceSecondsPerKm(midpointSpeed(1000 / 290, 1000 / 310)!)).toBe(300);     // 4:50–5:10/km → 5:00
+expect(defaultPaceSecondsPerKm(1000 / 292)).toBe(290);                                   // 4:52 → 4:50
+expect(defaultPaceSecondsPerKm(1000 / 293)).toBe(295);                                   // 4:53 → 4:55
+// The user's real steps (original.json ranges → the handmade copy's times where they match):
+expect(defaultSecondsForDistance(12000, midpointSpeed(3.333, 3.542)!)).toBe(3480);       // 4:50
+expect(defaultSecondsForDistance(4000, midpointSpeed(3.667, 3.917)!)).toBe(1060);        // 4:25
+expect(defaultSecondsForDistance(1000, midpointSpeed(2.917, 3.125)!)).toBe(330);         // 5:30
+expect(defaultSecondsForDistance(1000, midpointSpeed(2.573, 2.844)!)).toBe(370);         // 6:10 (user picked 6:09)
+expect(defaultSecondsForDistance(2000, midpointSpeed(2.5, 2.708)!)).toBe(770);           // 6:25 (user picked 6:09)
 expect(paceSecondsPerKm(400, 156)).toBe(390);
 expect(secondsFromPace(1500, 330)).toBe(495);                                          // 5:30/km over 1.5 km → 8:15
 expect(formatDuration(495)).toBe('8:15');
@@ -147,7 +154,7 @@ git commit -m "Add pace and time math for treadmill conversion"
 - Test: `app/src/components/workoutTreadmill/workoutTreadmill.utils.test.ts`
 
 **Interfaces:**
-- Consumes: the Task 1 constants, and `midpointSpeed` and `secondsForDistance` from Task 2.
+- Consumes: the Task 1 constants and fixtures, and `midpointSpeed`, `defaultSecondsForDistance`, `paceSecondsPerKm` and `formatDuration` from Task 2.
 - Produces, in `workoutTreadmill.types.ts`:
 
 ```ts
@@ -163,6 +170,7 @@ export interface ITreadmillRow {
   iterations?: number;         // repeat rows only
   distanceMeters?: number;     // distance steps only
   seconds?: number;            // converted rows only
+  description?: string | null; // converted rows: the step's note before conversion
   converted: boolean;          // false for repeat rows and unchanged steps
   reason?: NotConvertedReason; // unchanged executable steps only
 }
@@ -171,10 +179,11 @@ export interface ITreadmillConversion { workout: DictionaryString; rows: ITreadm
 
 - Produces, in `workoutTreadmill.utils.ts`:
   - `convertToTreadmill(workout: DictionaryString): ITreadmillConversion`: a deep copy with the conversion applied, plus one row per executable step and per repeat group, in display order (depth-first).
-  - `setStepSeconds(workout: DictionaryString, path: StepPath, seconds: number): DictionaryString`: returns a copy with that step's `endConditionValue` set to `seconds`. Throws if the path doesn't point to an executable step.
+  - `appendPaceNote(description: string | null | undefined, paceSecondsPerKm: number): string`: `` `${description.trim()} @ ${formatDuration(Math.round(pace))}` ``, or `` `@ ${...}` `` when the description is empty or null.
+  - `applyEdits(conversion: ITreadmillConversion, secondsByKey: Record<string, number>): DictionaryString`: returns a copy of `conversion.workout` where each converted step has `endConditionValue = secondsByKey[row.key]` and `description = appendPaceNote(originalDescription, paceSecondsPerKm(row.distanceMeters, seconds))`. It never mutates `conversion`. The original description is kept on the row as `description?: string | null`.
   - `convertedTotalSeconds(rows: ITreadmillRow[], secondsByKey: Record<string, number>): number`: sum of `secondsByKey[row.key] * row.multiplier` over converted rows.
 
-Converting a step sets `endCondition` to a copy of `TIME_END_CONDITION`, sets `endConditionValue` to the seconds, and sets `preferredEndConditionUnit` to `TIME_PREFERRED_UNIT`. Reason order: not a distance end condition → `not-distance`. Primary target not pace → `no-pace-target`. Pace with no positive value → `pace-zone`.
+Converting a step sets `endCondition` to a copy of `TIME_END_CONDITION`, sets `endConditionValue` to `defaultSecondsForDistance(distance, speed)`, and sets `preferredEndConditionUnit` to `TIME_PREFERRED_UNIT`. Notes are only appended by `applyEdits`, not by `convertToTreadmill`, so the review screen can show the original notes. Reason order: not a distance end condition → `not-distance`. Primary target not pace → `no-pace-target`. Pace with no positive value → `pace-zone`.
 
 - [ ] **Step 1: Write the failing tests.** Build inputs from the Task 1 fixtures, and add small hand-made steps for the edge cases.
 
@@ -182,6 +191,7 @@ Converting a step sets `endCondition` to a copy of `TIME_END_CONDITION`, sets `e
 it('converts distance steps with a pace range to time and keeps the target', ...);
   // a 1000 m step with range 1000/290..1000/310 → endCondition equals TIME_END_CONDITION,
   // endConditionValue 300, targetType/targetValueOne/targetValueTwo unchanged
+it('keeps the lap-button step', ...);   // original.json's last step deep-equals the input, reason 'not-distance'
 it('gives the same seconds when the range bounds are reversed', ...);
 it('leaves lap-button, time, heart-rate and untargeted steps unchanged with the right reason', ...);
   // rows: reason 'not-distance' | 'no-pace-target'; the steps deep-equal the input steps
@@ -192,9 +202,13 @@ it('converts steps inside nested repeats and keeps the structure', ...);
   // inner row depth 2, multiplier 6; repeat rows kind 'repeat', iterations 2 and 3;
   // segment/step counts and the repeat count fields equal the input's
 it('does not mutate its input', ...);   // structuredClone the input first, then toEqual it afterwards
-it('converts the real sample', ...);    // distancePaceRepeat fixture: every paced distance row converted, seconds > 0
-it('setStepSeconds updates one step without touching the source', ...);
-it('setStepSeconds throws for a repeat path', ...);
+it('matches the user\'s handmade copy where their pace was the rounded midpoint', ...);
+  // original.json: 7 converted rows, 2 unchanged (the 30 s rest and the lap button);
+  // the 12 km, 4 km (both) and 1 km recovery steps' endConditionValue equals handmadeTreadmill.json's (3480, 1060, 1060, 330)
+it('applyEdits writes edited seconds and appends the pace to notes', ...);
+  // 12 km row unedited → description 'Active @ 4:50'; a 1500 m row edited to 540 → its description ends '@ 6:00';
+  // a step with description null → '@ 4:50'; conversion.workout is unchanged afterwards
+it('applyEdits matches the handmade notes', ...);  // 'Active @ 4:50', 'Active @ 4:25', 'Recovery @ 5:30' as in handmadeTreadmill.json
 it('convertedTotalSeconds multiplies by enclosing repeats', ...);
   // the spec's example: 4x(1 km @ 5:00) + 1.5 km @ 5:30 → 4*300 + 495 = 1695 (28:15)
 ```
@@ -253,9 +267,9 @@ Behavior:
 - The table follows the spec sketch: Step (indented by `depth`), Distance (`formatDistance`), Pace /km, Time. Converted rows have two `TextField`s, labelled `Pace` and `Time`. Editing Pace sets that row's seconds with `secondsFromPace`. Editing Time sets them with `parseDuration`. The other field's displayed text is recomputed from the new seconds. Unparseable input marks that field `error`, leaves the seconds unchanged and disables Save. Repeat rows show `Repeat Nx`. Unchanged rows show `not converted (<reason text>)`, with reason texts `"not a distance step"`, `"no pace target"` and `"pace zone"`.
 - Footer: `Converted total ≈ ${formatDuration(convertedTotalSeconds(rows, secondsByKey))}`, plus a required name field.
 - If there are no converted rows, show `"This workout has no distance steps with a pace target to convert."` and disable Save.
-- Save: apply `setStepSeconds` for each converted row, set `workoutName`, pass the result through `createWorkoutPayload`, then show the overlay with `"Saving treadmill workout..."`, call `importWorkout`, hide the overlay, call `setSelected()` and go back to `WorkoutScreen.List`. Cancel calls `setSelected()` and goes back to the list without saving.
+- Save: `applyEdits(conversion, secondsByKey)`, set `workoutName`, pass the result through `createWorkoutPayload`, then show the overlay with `"Saving treadmill workout..."`, call `importWorkout`, hide the overlay, call `setSelected()` and go back to `WorkoutScreen.List`. Cancel calls `setSelected()` and goes back to the list without saving.
 
-- [ ] **Step 1: Write the failing tests.** Render `WorkoutTreadmill` inside hand-built `WorkoutsContext`, `LoadingContext` and `WorkoutsManagementContext` providers (with `vi.fn()` actions and `activeScreen: WorkoutScreen.Treadmill`). Use the Task 1 distance fixture, plus small hand-made workouts.
+- [ ] **Step 1: Write the failing tests.** Render `WorkoutTreadmill` inside hand-built `WorkoutsContext`, `LoadingContext` and `WorkoutsManagementContext` providers (with `vi.fn()` actions and `activeScreen: WorkoutScreen.Treadmill`). Use the Task 1 `original.json` fixture, plus small hand-made workouts.
 
 ```ts
 it('renders nothing on other screens', ...);
@@ -269,7 +283,8 @@ it('shows an error and hides the loading overlay when loading fails', ...);
   // getWorkoutDetails rejects → error text visible, loading hide called, importWorkout never called
 it('saves a copy with edited times, the new name and no ids', ...);
   // edit one Time to "9:00", rename → importWorkout called once with workoutName set,
-  // that step's endConditionValue 540, no workoutId/ownerId, every stepId null; goes back to List
+  // that step's endConditionValue 540 and its description ends ' @ 6:00' (1.5 km step), no workoutId/ownerId,
+  // every stepId null; goes back to List
 it('cancel returns to the list without saving', ...);
 ```
 

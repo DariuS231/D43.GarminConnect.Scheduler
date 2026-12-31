@@ -48,15 +48,15 @@ Success: open a workout, press one button, check the numbers, save, and get a wo
 
 ## Design
 
-### Data assumptions (to verify first)
+### Data (verified against samples)
 
-From prior knowledge of Garmin's workout JSON. **Not yet verified in this project.** These are the first thing to check against real exports (see Verification inputs).
+Verified on 2026-12-31 against the user's before/after pair: a TrainingPeaks distance workout and the treadmill copy the user made by hand in Garmin Connect (`data/` in the repo root, not committed; stripped copies become test fixtures).
 
 - A workout has `workoutSegments[]`, and each segment has `workoutSteps[]`.
-- A step is either an `ExecutableStepDTO` or a `RepeatGroupDTO` (field `type`). Repeat groups contain nested `workoutSteps[]` and a repeat count (believed to be `numberOfIterations`). Repeats can nest.
-- An executable step has `endCondition.conditionTypeKey` (`distance`, `time`, `lap.button`, …), `endConditionValue` (meters for distance, seconds for time), and `preferredEndConditionUnit` (display unit for distance).
-- A pace target is `targetType.workoutTargetTypeKey === "pace.zone"`, with `targetValueOne` and `targetValueTwo` as **speeds in m/s**. Which of the two is the faster bound must be checked, and the code must not depend on their order.
-- `endCondition` carries an id (`conditionTypeId`) as well as the key. Converting to time must set both to the values a real time step uses, copied from the time-based sample export rather than hard-coded from memory.
+- A step is either an `ExecutableStepDTO` or a `RepeatGroupDTO` (field `type`). Repeat groups contain nested `workoutSteps[]` and a repeat count `numberOfIterations` (also mirrored in the group's `endConditionValue`). Nesting wasn't in the sample, but the code must handle it.
+- An executable step has `endCondition.conditionTypeKey` (`distance`, `time`, `lap.button`, …), `endConditionValue` (meters for distance, seconds for time), and `preferredEndConditionUnit` (`null` on every step in both samples, distance and time).
+- A pace target is `targetType.workoutTargetTypeKey === "pace.zone"`, with `targetValueOne` and `targetValueTwo` as **speeds in m/s**. The order is not fixed: the TrainingPeaks original stores the slower bound first, while Garmin's editor saved the faster one first. The code must not depend on it. `zoneNumber` is `null` on all custom ranges.
+- `endCondition` carries an id (`conditionTypeId`) as well as the key. A time step uses exactly `{"conditionTypeId": 2, "conditionTypeKey": "time", "displayOrder": 2, "displayable": true}`.
 
 ### Conversion (pure function)
 
@@ -67,14 +67,15 @@ From prior knowledge of Garmin's workout JSON. **Not yet verified in this projec
 - For each executable step with a distance end condition **and** an eligible pace target:
   - The user's workouts normally set each step's pace as a custom **from–to range** (user decision). `speed = (targetValueOne + targetValueTwo) / 2` (the midpoint of the m/s values). If only one value is set, use it.
   - A pace target that references a Garmin pace zone with no explicit values (both values null or zero) is **not converted** and is shown as "not converted (pace zone)". The user doesn't normally use zones, so reading zone settings is out of scope.
-  - `seconds = round(distanceMeters / speed)`, rounded to whole seconds.
-  - Set the end condition to time and `endConditionValue = seconds`. Clear `preferredEndConditionUnit`, or set whatever a real time step uses (from the sample).
+  - The prefilled pace is the midpoint speed's pace, **rounded to the nearest 5 s/km** (user decision): `pace = round((1000 / speed) / 5) * 5`. Then `seconds = round(distanceMeters × pace / 1000)`. On the user's sample this reproduces their hand-picked paces for three of six steps (4:50, 4:25, 5:30) and is within 1 s/km on the cool-down.
+  - Set the end condition to the time condition above, set `endConditionValue = seconds`, and leave `preferredEndConditionUnit` as `null`.
   - **Keep the pace target**, so the watch still shows the pace zone (the designer's call, see Decisions).
-- Everything else is copied unchanged.
+- On save, each converted step's note (`description`) gets its final pace appended as ` @ m:ss` (user decision, matching their hand-made copy, e.g. "Active @ 4:50"). An empty note becomes `@ m:ss`. The pace is taken from the final seconds, so it reflects any edit in the review screen, rounded to the whole second.
+- Everything else is copied unchanged, including lap-button steps (user decision: they removed one in their hand-made copy, but that was a one-off).
 - Return a flat list of review rows alongside the converted workout. Each row has a path to its step, a label (step type and repeat context), the original distance, the pace, the time, and a converted or not-converted flag.
 - The input is never mutated.
 
-Note: the midpoint of two speeds is not the same as the midpoint of two paces. For 4:50–5:10/km, the speed midpoint gives about 4:59.7/km. The difference is under a second per km and the user can override it in the review screen. Using the speed midpoint keeps the math in Garmin's own units. If the review screen shows a pace, it is derived from the speed used.
+Note: the midpoint of two speeds is not the same as the midpoint of two paces. For 4:50–5:10/km, the speed midpoint gives about 4:59.7/km. The 5 s/km rounding makes the difference vanish in practice (both give 5:00 here).
 
 ### Review screen
 
@@ -103,20 +104,18 @@ Treadmill version of "Tempo 10K"
 - `createWorkoutPayload` currently nulls `stepId` only for top-level steps, not inside repeat groups. Before stage 1 ships, test whether Garmin accepts a copy with nested step ids still set. If it rejects it, extend the function to clear them recursively.
 - **Stage 2, overwrite:** send the converted workout, with its ids kept, through Garmin's update request. **Not yet known:** probably `PUT /workout-service/workout/{id}` with the full workout body, but this must be confirmed by recording a save in Garmin's editor. Before overwriting, show a confirmation warning that the distance version will be replaced and that calendar entries for this workout will probably change with it (also to be verified).
 
-### Verification inputs (first task of the plan)
+### Verification inputs
 
-Not available yet, so the implementation plan's first task is capturing them. Every task that depends on field names waits for it.
-
-1. Two exports from the existing download button: one distance workout with pace targets that includes a repeat group, and one time-based running workout.
+1. Sample exports: **done**. The user's before/after pair is in `data/` (see Data).
 2. One recorded save of an edited workout in Garmin's editor (method, URL, headers, body). Needed for stage 2 only.
 
 ## Decisions
 
-- **User:** each step uses its own pace, normally a from–to range, with no workout default. Only distance steps with a pace target are converted. Copy and overwrite are both wanted. The user reviews and edits before saving. The build is staged: copy first, overwrite second.
+- **User:** each step uses its own pace, normally a from–to range, with no workout default. The prefilled pace is rounded to the nearest 5 s/km. Each converted step's note gets " @ <pace>" appended. Lap-button steps are kept. Only distance steps with a pace target are converted. Copy and overwrite are both wanted. The user reviews and edits before saving. The build is staged: copy first, overwrite second.
 - **Designer's calls** (change any of these):
   - Keep pace targets on converted steps. Caveat: on a treadmill the watch's wrist pace can drift unless calibrated or a footpod is used, which can trigger pace alerts.
   - Range midpoint computed on speed (m/s), not on pace.
-  - Round to whole seconds.
+  - Step times are rounded to whole seconds after the 5 s/km pace rounding.
   - Display pace per km.
   - Default copy name: `<original name> (Treadmill)`, editable.
   - Entry point: an icon button on each workout row.
@@ -127,4 +126,4 @@ Not available yet, so the implementation plan's first task is capturing them. Ev
 - Component layout and styling within existing MUI patterns.
 - Exactly how a row's path to its step is represented.
 - Parsing and formatting `m:ss` input.
-- Test fixtures, which should be built from the real sample exports once captured.
+- Test fixtures, built from the user's samples with personal data removed.
