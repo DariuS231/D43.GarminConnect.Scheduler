@@ -18,7 +18,11 @@ pnpm test               # vitest, once, in the local timezone
 pnpm run test:tz        # vitest in UTC, America/Los_Angeles and Asia/Tokyo (what CI runs)
 pnpm test app/src/providers/workouts/workouts.provider.test.tsx -t "schedules"   # one file / one test (no `--`: vitest ignores filters after it)
 pnpm run package:chrome # clean, build app/src/index.tsx without content hash, copy manifest + logos into dist/
+pnpm run dev:chrome     # Chrome for Testing on Garmin Connect with the extension loaded; rebuilds + reloads on change
+pnpm run check:treadmill --dry-run      # end-to-end treadmill check on real Garmin (without --dry-run it saves a copy)
 ```
+
+- `dev:chrome` and `check:treadmill` (in `scripts/`) use Chrome for Testing, downloaded on first run into `~/.cache/d43-garmin-scheduler/`, because Google Chrome ignores `--load-extension` since Chrome 137. Both share the git-ignored `.chrome-profile/`, which holds the Garmin session cookies: never commit or share it, and don't run the two at once (the profile is locked). `check:treadmill` without `--dry-run` creates a real workout in the signed-in account (`--delete-copy` removes it afterwards). Its comparison logic is `scripts/treadmillCheck.lib.mjs`, unit-tested with the fixtures.
 
 - Load `dist/` as an unpacked extension in `chrome://extensions` to test against real Garmin Connect.
 - `package:chrome` must use `buildJs` (`--no-content-hash`), because the manifest references the fixed names `index.js` and `index.css`. `pnpm run build` (HTML entry, hashed) is only for the dev page.
