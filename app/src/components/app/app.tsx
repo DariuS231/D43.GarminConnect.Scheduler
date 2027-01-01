@@ -9,6 +9,7 @@ import { WorkoutsProvider } from "../../providers/workouts";
 import "./app.module.scss";
 import { WorkoutsManagementProvider } from "../../providers/workoutsManagement";
 import { WorkoutImporter } from "../workoutImporter";
+import { WorkoutTreadmill } from "../workoutTreadmill";
 
 export const App = (): JSX.Element => {
   const { state } = React.useContext(AppContext);
@@ -25,6 +26,7 @@ export const App = (): JSX.Element => {
           <WorkoutsList />
           <WorkoutScheduler />
           <WorkoutImporter />
+          <WorkoutTreadmill />
         </WorkoutsManagementProvider>
       );
 

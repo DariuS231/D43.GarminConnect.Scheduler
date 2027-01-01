@@ -3,6 +3,7 @@ import ListItem from "@mui/material/ListItem";
 import FitnessCenter from "@mui/icons-material/FitnessCenter";
 import EventRepeatIcon from "@mui/icons-material/EventRepeat";
 import DownloadIcon from "@mui/icons-material/Download";
+import DirectionsRunIcon from "@mui/icons-material/DirectionsRun";
 import ListItemText from "@mui/material/ListItemText";
 import IconButton from "@mui/material/IconButton";
 import ListItemAvatar from "@mui/material/ListItemAvatar";
@@ -36,6 +37,14 @@ export const WorkoutItem = (props: IWorkoutItemProps): JSX.Element => {
   const onRepeatIconClick = (event: React.MouseEvent<HTMLElement>): boolean => {
     actions.setSelected(workout);
     screenCtx.actions.setActive(WorkoutScreen.Schedule);
+    event.stopPropagation();
+    event.preventDefault();
+    return false;
+  };
+
+  const onTreadmillIconClick = (event: React.MouseEvent<HTMLElement>): boolean => {
+    actions.setSelected(workout);
+    screenCtx.actions.setActive(WorkoutScreen.Treadmill);
     event.stopPropagation();
     event.preventDefault();
     return false;
@@ -95,13 +104,16 @@ export const WorkoutItem = (props: IWorkoutItemProps): JSX.Element => {
             disableRipple
           />
         </ListItemIcon>
-        <ListItemText  sx={{ paddingRight: '96px' }}
+        <ListItemText  sx={{ paddingRight: '144px' }}
           primary={workout.workoutName}
           secondary={workout.description}
         />
         <ListItemSecondaryAction sx={{ paddingRight: '0px' }}>
           <IconButton onClick={onRepeatIconClick}>
             <EventRepeatIcon />
+          </IconButton>
+          <IconButton aria-label="Treadmill version" onClick={onTreadmillIconClick}>
+            <DirectionsRunIcon />
           </IconButton>
           <IconButton onClick={onDownloadIconClick}>
             <DownloadIcon />

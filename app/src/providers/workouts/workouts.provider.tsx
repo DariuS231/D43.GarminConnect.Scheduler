@@ -36,14 +36,14 @@ export const WorkoutsProvider = (
   const get = async () => {
     if (state.isLocalHost) {
       await actions.wait(3000);
-      setWorkoutsState({ ...workoutsState, workouts: WORKOUTS_MOCK });
+      setWorkoutsState((prev) => ({ ...prev, workouts: WORKOUTS_MOCK }));
       return;
     }
 
     const workouts = await actions.get<IWorkout[]>(
       "/workout-service/workouts?start=1&limit=9999&myWorkoutsOnly=true&sharedWorkoutsOnly=false"
     );
-    setWorkoutsState({ ...workoutsState, workouts, selectedWorkouts: [] });
+    setWorkoutsState((prev) => ({ ...prev, workouts, selectedWorkouts: [] }));
   };
 
   const scheduleWorkouts = async () => {
@@ -68,8 +68,8 @@ export const WorkoutsProvider = (
   };
 
   const setSelected = (workout?: IWorkout) => {
-    setWorkoutsState({
-      ...workoutsState,
+    setWorkoutsState((prev) => ({
+      ...prev,
       selected: workout,
       selectedWorkouts: [],
       rrule: new RRule(buildBaseOptions(
@@ -77,28 +77,27 @@ export const WorkoutsProvider = (
         convertToUTCDate(cDate),
         convertToUTCDate(fDate)
       )),
-    });
+    }));
   };
 
   const setSelectedToDelete = (workout: IWorkout) => {
-    const indx = workoutsState.selectedWorkouts.indexOf(workout.workoutId);
-    const newSelected =
-      indx >= 0
-        ? [
-            ...workoutsState.selectedWorkouts.slice(0, indx),
-            ...workoutsState.selectedWorkouts.slice(indx + 1),
-          ]
-        : [...workoutsState.selectedWorkouts, workout.workoutId];
-    setWorkoutsState({
-      ...workoutsState,
-      selectedWorkouts: newSelected,
+    setWorkoutsState((prev) => {
+      const indx = prev.selectedWorkouts.indexOf(workout.workoutId);
+      const newSelected =
+        indx >= 0
+          ? [
+              ...prev.selectedWorkouts.slice(0, indx),
+              ...prev.selectedWorkouts.slice(indx + 1),
+            ]
+          : [...prev.selectedWorkouts, workout.workoutId];
+      return { ...prev, selectedWorkouts: newSelected };
     });
   };
 
   const deleteSelectedWorkouts = async (): Promise<void> => {
-    const requests = workoutsState.selectedWorkouts.map((id) => {
-      actions.remove(`/workout-service/workout/${id}`);
-    });
+    const requests = workoutsState.selectedWorkouts.map((id) =>
+      actions.remove(`/workout-service/workout/${id}`)
+    );
 
     await Promise.all(requests);
 
@@ -107,11 +106,11 @@ export const WorkoutsProvider = (
     const workouts = await actions.get<IWorkout[]>(
       "/workout-service/workouts?start=1&limit=9999&myWorkoutsOnly=true&sharedWorkoutsOnly=false"
     );
-    setWorkoutsState({
-      ...workoutsState,
+    setWorkoutsState((prev) => ({
+      ...prev,
       selectedWorkouts: [],
       workouts,
-    });
+    }));
   };
 
   const importWorkout = async (workoutData: DictionaryString) => {
@@ -124,11 +123,11 @@ export const WorkoutsProvider = (
     const workouts = await actions.get<IWorkout[]>(
       "/workout-service/workouts?start=1&limit=9999&myWorkoutsOnly=true&sharedWorkoutsOnly=false"
     );
-    setWorkoutsState({
-      ...workoutsState,
+    setWorkoutsState((prev) => ({
+      ...prev,
       selectedWorkouts: [],
       workouts,
-    });
+    }));
   };
 
   const getWorkoutDetails = async (workout: IWorkout) => {
@@ -141,7 +140,7 @@ export const WorkoutsProvider = (
   };
 
   const changeRruleOptions = (newOptions: Partial<Options>) => {
-    setWorkoutsState({ ...workoutsState, rrule: new RRule(newOptions) });
+    setWorkoutsState((prev) => ({ ...prev, rrule: new RRule(newOptions) }));
   };
 
   const value = {
