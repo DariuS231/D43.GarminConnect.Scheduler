@@ -107,6 +107,12 @@ describe('isOnTarget', () => {
     expect(isOnTarget(300.03, [282.33, 300.03])).toBe(true);
   });
 
+  it('compares at whole seconds, as Garmin stores speeds to 3 decimals', () => {
+    expect(isOnTarget(260, [1000 / 3.846, 300])).toBe(true); // bound 260.01 shows as 4:20
+    expect(isOnTarget(330, [1000 / 3.03, 1000 / 3.03])).toBe(true); // single target 330.03 shows as 5:30
+    expect(isOnTarget(300.19, [282.33, 300.03])).toBe(true); // 1609 m at 5:00 → 483 s
+  });
+
   it('is false outside the range', () => {
     expect(isOnTarget(281, [282.33, 300.03])).toBe(false);
     expect(isOnTarget(301, [282.33, 300.03])).toBe(false);

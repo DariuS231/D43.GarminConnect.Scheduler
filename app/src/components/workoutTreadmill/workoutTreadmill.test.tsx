@@ -230,6 +230,16 @@ describe('WorkoutTreadmill', () => {
     expect((await paceSlider()).getAttribute('aria-valuenow')).toBe('330');
   });
 
+  it('starts on target for a single Garmin-rounded pace', async () => {
+    const details = small();
+    const paced = (details.workoutSegments[0].workoutSteps as IGarminStep[])[0];
+    paced.targetValueOne = 3.03;
+    paced.targetValueTwo = 3.03;
+    setup({ details });
+    const slider = await paceSlider();
+    expect(slider.closest('.MuiSlider-root')?.classList.contains('MuiSlider-colorPrimary')).toBe(true);
+  });
+
   it('turns the slider orange off target', async () => {
     setup();
     const slider = await paceSlider();

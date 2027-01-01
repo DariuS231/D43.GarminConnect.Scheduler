@@ -150,7 +150,7 @@ export const WorkoutTreadmill = (): JSX.Element => {
             max={max}
             step={5}
             value={Math.min(max, Math.max(min, pace))}
-            marks={[...new Set(range)].map((value) => ({ value, label: paceLabel(value) }))}
+            marks={[...new Set(range.map(Math.round))].map((value) => ({ value, label: paceLabel(value) }))}
             valueLabelDisplay="auto"
             valueLabelFormat={paceLabel}
             color={isOnTarget(pace, range) ? 'primary' : 'warning'}

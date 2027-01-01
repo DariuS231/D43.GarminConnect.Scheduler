@@ -59,5 +59,9 @@ export const sliderBounds = ([fast, slow]: [number, number], margin = 15): { min
   max: Math.ceil((slow + margin) / 5) * 5
 });
 
-/** Whether a pace (s/km) is within the target range, ends included. */
-export const isOnTarget = (pace: number, [fast, slow]: [number, number]): boolean => pace >= fast && pace <= slow;
+/**
+ * Whether a pace (s/km) is within the target range, ends included, compared at whole seconds as displayed:
+ * Garmin stores speeds to 3 decimals, so a "4:20" bound is 260.01 s/km.
+ */
+export const isOnTarget = (pace: number, [fast, slow]: [number, number]): boolean =>
+  Math.round(pace) >= Math.round(fast) && Math.round(pace) <= Math.round(slow);
