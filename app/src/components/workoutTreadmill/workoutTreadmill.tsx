@@ -1,16 +1,12 @@
 import * as React from 'react';
 import DialogContentText from '@mui/material/DialogContentText';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
+import Box from '@mui/material/Box';
+import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import Alert from '@mui/material/Alert';
 import Grid from '@mui/material/Grid';
 import Paper from '@mui/material/Paper';
-import TableContainer from '@mui/material/TableContainer';
 import Toolbar from '@mui/material/Toolbar';
 import Slider from '@mui/material/Slider';
 import { WorkoutsDialog } from '../workoutsDialog';
@@ -18,7 +14,7 @@ import { WorkoutsContext } from '../../providers/workouts';
 import { LoadingContext } from '../../providers/loading';
 import { WorkoutScreen, WorkoutsManagementContext } from '../../providers/workoutsManagement';
 import { createWorkoutPayload } from '../workoutImporter/workoutImporter.utils';
-import { applyEdits, convertedTotalSeconds, convertToTreadmill } from './workoutTreadmill.utils';
+import { applyEdits, convertedTotalSeconds, convertToTreadmill, groupRows } from './workoutTreadmill.utils';
 import {
   formatDistance,
   formatDuration,
@@ -28,7 +24,7 @@ import {
   secondsFromPace,
   sliderBounds
 } from './workoutTreadmill.math';
-import { ITreadmillConversion, ITreadmillRow, NotConvertedReason } from './workoutTreadmill.types';
+import { ITreadmillConversion, ITreadmillRow, ITreadmillRowNode, NotConvertedReason } from './workoutTreadmill.types';
 
 import * as classes from './workoutTreadmill.module.scss';
 
@@ -40,6 +36,15 @@ const STEP_NAMES: Record<string, string> = {
   recovery: 'Recover',
   rest: 'Rest',
   other: 'Other'
+};
+
+/** Left-edge accent per step type, so step kinds are told apart at a glance. */
+const STEP_ACCENTS: Record<string, string> = {
+  warmup: 'warning.main',
+  interval: 'primary.main',
+  recovery: 'grey.400',
+  rest: 'grey.400',
+  cooldown: 'success.main'
 };
 
 const REASON_TEXT: Record<NotConvertedReason, string> = {
@@ -141,23 +146,21 @@ export const WorkoutTreadmill = (): JSX.Element => {
     const pace = paceSecondsPerKm(row.distanceMeters as number, secondsByKey[row.key]);
     const paceLabel = (value: number): string => formatDuration(Math.round(value));
     return (
-      <TableRow key={`${row.key}:slider`}>
-        <TableCell colSpan={4} sx={{ pl: 4 + row.depth * 3, pr: 4, pt: 0 }}>
-          <Slider
-            aria-label="Pace slider"
-            size="small"
-            min={min}
-            max={max}
-            step={5}
-            value={Math.min(max, Math.max(min, pace))}
-            marks={[...new Set(range.map(Math.round))].map((value) => ({ value, label: paceLabel(value) }))}
-            valueLabelDisplay="auto"
-            valueLabelFormat={paceLabel}
-            color={isOnTarget(pace, range) ? 'primary' : 'warning'}
-            onChange={(_, value) => onSlide(row, value as number)}
-          />
-        </TableCell>
-      </TableRow>
+      <Box sx={{ px: 2, pt: 1 }}>
+        <Slider
+          aria-label="Pace slider"
+          size="small"
+          min={min}
+          max={max}
+          step={1}
+          value={Math.min(max, Math.max(min, pace))}
+          marks={[...new Set(range.map(Math.round))].map((value) => ({ value, label: paceLabel(value) }))}
+          valueLabelDisplay="auto"
+          valueLabelFormat={paceLabel}
+          color={isOnTarget(pace, range) ? 'primary' : 'warning'}
+          onChange={(_, value) => onSlide(row, value as number)}
+        />
+      </Box>
     );
   };
 
@@ -199,46 +202,70 @@ export const WorkoutTreadmill = (): JSX.Element => {
     return false;
   };
 
-  const renderStep = (row: ITreadmillRow): JSX.Element => {
-    const name = row.kind === 'repeat' ? row.label : STEP_NAMES[row.label] ?? row.label;
+  const stepName = (row: ITreadmillRow): string =>
+    row.kind === 'repeat' ? row.label : STEP_NAMES[row.label] ?? row.label;
+
+  const renderField = (row: ITreadmillRow, field: Field): JSX.Element => (
+    <Box key={field}>
+      <Typography variant="caption" color="text.secondary">{field === 'pace' ? 'Pace /km' : 'Time'}</Typography>
+      <div className={classes.workoutTreadmillStepInput}>
+        <TextField
+          size="small"
+          inputProps={{ 'aria-label': field === 'pace' ? 'Pace' : 'Time' }}
+          value={displayed(row, field)}
+          error={!!invalidKeys[fieldKey(row, field)]}
+          onChange={(e) => onEdit(row, field, e.target.value)}
+        />
+      </div>
+    </Box>
+  );
+
+  const renderStepBlock = (row: ITreadmillRow): JSX.Element => {
+    const name = stepName(row);
     const note = row.description && row.description.toLowerCase() !== name.toLowerCase() ? row.description : undefined;
     return (
-      <>
-        <Typography variant="body2">{name}</Typography>
-        {note && <Typography variant="caption" color="text.secondary">{note}</Typography>}
-      </>
-    );
-  };
-
-  const renderRow = (row: ITreadmillRow): JSX.Element => (
-    <TableRow key={row.key} sx={row.converted ? { '& td': { borderBottom: 0 } } : undefined}>
-      <TableCell sx={{ pl: 2 + row.depth * 3 }}>{renderStep(row)}</TableCell>
-      <TableCell>{row.distanceMeters !== undefined ? formatDistance(row.distanceMeters) : ''}</TableCell>
-      {row.converted
-        ? (['pace', 'time'] as Field[]).map((field) => (
-          <TableCell key={field}>
-            <div className={classes.workoutTreadmillStepInput}>
-              <TextField
-                size="small"
-                inputProps={{ 'aria-label': field === 'pace' ? 'Pace' : 'Time' }}
-                value={displayed(row, field)}
-                error={!!invalidKeys[fieldKey(row, field)]}
-                onChange={(e) => onEdit(row, field, e.target.value)}
-              />
-            </div>
-          </TableCell>
-          ))
-        : (
-          <TableCell colSpan={2}>
-            {row.kind === 'step' && (
+      <Paper
+        key={row.key}
+        variant="outlined"
+        role="group"
+        aria-label={name}
+        sx={{ p: 1.5, borderLeft: 4, borderLeftColor: STEP_ACCENTS[row.label] ?? 'grey.400' }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+          <Box sx={{ flex: '1 1 10rem', minWidth: 0 }}>
+            <Typography variant="subtitle2">{name}</Typography>
+            {note && <Typography variant="body2" color="text.secondary">{note}</Typography>}
+          </Box>
+          {row.distanceMeters !== undefined && (
+            <Typography variant="body2" sx={{ minWidth: '4rem' }}>{formatDistance(row.distanceMeters)}</Typography>
+          )}
+          {row.converted
+            ? (['pace', 'time'] as Field[]).map((field) => renderField(row, field))
+            : (
               <Typography variant="body2" color="text.secondary">
                 {`not converted (${REASON_TEXT[row.reason as NotConvertedReason]})`}
               </Typography>
-            )}
-          </TableCell>
-          )}
-    </TableRow>
-  );
+              )}
+        </Box>
+        {row.converted && renderSlider(row)}
+      </Paper>
+    );
+  };
+
+  const renderNode = ({ row, children }: ITreadmillRowNode): JSX.Element => row.kind === 'repeat'
+    ? (
+      <Paper
+        key={row.key}
+        variant="outlined"
+        role="group"
+        aria-label={stepName(row)}
+        sx={{ p: 1.5, bgcolor: 'action.hover' }}
+      >
+        <Typography variant="subtitle2" sx={{ mb: 1 }}>{stepName(row)}</Typography>
+        <Stack spacing={1}>{children.map(renderNode)}</Stack>
+      </Paper>
+      )
+    : renderStepBlock(row);
 
   const workoutName = String(conversion?.workout.workoutName ?? selected?.workoutName ?? '');
 
@@ -268,21 +295,7 @@ export const WorkoutTreadmill = (): JSX.Element => {
                 {`Converted total ≈ ${formatDuration(convertedTotalSeconds(rows, secondsByKey))}`}
               </Typography>
             </Toolbar>
-            <TableContainer component={Paper}>
-              <Table size="small" aria-label="Workout steps">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Step</TableCell>
-                    <TableCell>Distance</TableCell>
-                    <TableCell>Pace /km</TableCell>
-                    <TableCell>Time</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {rows.map((row) => row.converted ? [renderRow(row), renderSlider(row)] : renderRow(row))}
-                </TableBody>
-              </Table>
-            </TableContainer>
+            <Stack spacing={1}>{groupRows(rows).map(renderNode)}</Stack>
           </Grid>
           <Grid item xs={12}>
             <div className={classes.workoutTreadmillNameInput}>

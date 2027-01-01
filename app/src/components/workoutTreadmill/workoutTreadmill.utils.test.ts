@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import original from './__fixtures__/original.json';
 import handmadeTreadmill from './__fixtures__/handmadeTreadmill.json';
-import { applyEdits, appendPaceNote, convertedTotalSeconds, convertToTreadmill } from './workoutTreadmill.utils';
+import { applyEdits, appendPaceNote, convertedTotalSeconds, convertToTreadmill, groupRows } from './workoutTreadmill.utils';
 import { TIME_END_CONDITION } from './workoutTreadmill.garmin';
 import { IGarminStep, IGarminWorkout } from './workoutTreadmill.types';
 
@@ -227,5 +227,22 @@ describe('convertedTotalSeconds', () => {
     const seconds = Object.fromEntries(rows.filter((r) => r.converted).map((r) => [r.key, r.seconds as number]));
     expect(seconds).toEqual({ '0.0.0': 300, 0.1: 495 });
     expect(convertedTotalSeconds(rows, seconds)).toBe(1695);
+  });
+});
+
+describe('groupRows', () => {
+  it('nests each repeat group\'s steps under it, in order', () => {
+    const tree = groupRows(convertToTreadmill(original).rows);
+    expect(tree.map((n) => n.row.key)).toEqual(['0.0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6', '0.7']);
+    expect(tree[1].row.kind).toBe('repeat');
+    expect(tree[1].children.map((n) => n.row.key)).toEqual(['0.1.0', '0.1.1']);
+    expect(tree[0].children).toEqual([]);
+  });
+
+  it('nests repeats inside repeats', () => {
+    const tree = groupRows(convertToTreadmill(workoutOf(repeat(2, [repeat(3, [step()])]))).rows);
+    expect(tree).toHaveLength(1);
+    expect(tree[0].children[0].row.label).toBe('Repeat 3x');
+    expect(tree[0].children[0].children.map((n) => n.row.key)).toEqual(['0.0.0.0']);
   });
 });

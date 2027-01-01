@@ -69,11 +69,15 @@ const setup = (options: { details?: unknown; fail?: boolean; screen?: WorkoutScr
   return { workouts, loading, management };
 };
 
-const rowWith = async (text: string): Promise<HTMLElement> => {
-  const rows = await screen.findAllByRole('row');
-  const row = rows.find((r) => r.textContent?.includes(text));
-  if (!row) throw new Error(`no row containing ${text}`);
-  return row;
+/** Step blocks containing `text`, innermost only (a repeat block contains its steps' blocks). */
+const blocksWith = async (text: string): Promise<HTMLElement[]> => {
+  const matching = (await screen.findAllByRole('group')).filter((b) => b.textContent?.includes(text));
+  return matching.filter((b) => !matching.some((other) => other !== b && b.contains(other)));
+};
+const blockWith = async (text: string): Promise<HTMLElement> => {
+  const [block] = await blocksWith(text);
+  if (!block) throw new Error(`no step block containing ${text}`);
+  return block;
 };
 const field = (row: HTMLElement, label: 'Pace' | 'Time'): HTMLInputElement =>
   within(row).getByLabelText(label);
@@ -88,11 +92,11 @@ describe('WorkoutTreadmill', () => {
 
   it('shows converted rows with pace and time, and unchanged rows as not converted', async () => {
     const { loading } = setup({ details: original });
-    const active = await rowWith('12 km');
+    const active = await blockWith('12 km');
     expect(field(active, 'Pace').value).toBe('4:50');
     expect(field(active, 'Time').value).toBe('58:00');
-    expect((await rowWith('Repeat 10x')).textContent).toContain('Repeat 10x');
-    expect((await rowWith('not converted (not a distance step)'))).toBeTruthy();
+    expect((await blockWith('Repeat 10x')).textContent).toContain('Repeat 10x');
+    expect((await blockWith('not converted (not a distance step)'))).toBeTruthy();
     expect(loading.actions.show).toHaveBeenCalledWith('Loading workout...');
     expect(loading.actions.hide).toHaveBeenCalled();
     expect(screen.getByLabelText(/Workout name/)).toHaveProperty('value', 'Tzn-Z2 + Tempo (Treadmill)');
@@ -106,18 +110,28 @@ describe('WorkoutTreadmill', () => {
 
   it('shows readable step names with the step note', async () => {
     setup({ details: original });
-    const warmUp = await rowWith('2 km');
-    expect(within(warmUp).getByText('Warm up', { selector: 'p' })).toBeTruthy();
-    const unchanged = (await screen.findAllByRole('row'))
-      .filter((r) => r.textContent?.includes('not converted (not a distance step)'));
+    const warmUp = await blockWith('2 km');
+    expect(within(warmUp).getByText('Warm up')).toBeTruthy();
+    const unchanged = await blocksWith('not converted (not a distance step)');
     expect(within(unchanged[0]).getByText('Rest')).toBeTruthy();
     expect(within(unchanged[0]).getByText('Easy')).toBeTruthy();
     expect(within(unchanged[unchanged.length - 1]).getByText('Cool down')).toBeTruthy();
   });
 
+  it('shows each step in its own block, with repeated steps inside the repeat block', async () => {
+    setup({ details: original });
+    const blocks = await screen.findAllByRole('group');
+    const topLevel = blocks.filter((b) => !blocks.some((other) => other !== b && other.contains(b)));
+    expect(topLevel.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Warm up', 'Repeat 10x', 'Run', 'Run', 'Rest', 'Run', 'Cool down', 'Cool down'
+    ]);
+    const repeat = topLevel[1];
+    expect(within(repeat).getAllByRole('group').map((b) => b.getAttribute('aria-label'))).toEqual(['Run', 'Rest']);
+  });
+
   it('recomputes time when pace is edited and the total follows', async () => {
     setup();
-    const row = await rowWith('1.5 km');
+    const row = await blockWith('1.5 km');
     expect(screen.getByText('Converted total ≈ 8:15')).toBeTruthy();
     fireEvent.change(field(row, 'Pace'), { target: { value: '6:00' } });
     expect(field(row, 'Time').value).toBe('9:00');
@@ -126,14 +140,14 @@ describe('WorkoutTreadmill', () => {
 
   it('recomputes pace when time is edited', async () => {
     setup();
-    const row = await rowWith('1.5 km');
+    const row = await blockWith('1.5 km');
     fireEvent.change(field(row, 'Time'), { target: { value: '7:30' } });
     expect(field(row, 'Pace').value).toBe('5:00');
   });
 
   it.each(['', '0:00', '5:75', 'abc', '-1:00'])('disables Save for invalid input %j', async (text) => {
     setup();
-    const row = await rowWith('1.5 km');
+    const row = await blockWith('1.5 km');
     expect(saveButton()).toHaveProperty('disabled', false);
     fireEvent.change(field(row, 'Time'), { target: { value: text } });
     expect(field(row, 'Time').getAttribute('aria-invalid')).toBe('true');
@@ -160,7 +174,7 @@ describe('WorkoutTreadmill', () => {
 
   it('saves a copy with edited times, the new name and no ids', async () => {
     const { workouts, management, loading } = setup();
-    const row = await rowWith('1.5 km');
+    const row = await blockWith('1.5 km');
     fireEvent.change(field(row, 'Time'), { target: { value: '9:00' } });
     fireEvent.change(screen.getByLabelText(/Workout name/), { target: { value: 'Easy treadmill' } });
     fireEvent.click(saveButton());
@@ -182,7 +196,7 @@ describe('WorkoutTreadmill', () => {
   it('stays on the screen and reports the error when saving fails', async () => {
     const { workouts, management, loading } = setup();
     workouts.actions.importWorkout.mockRejectedValue(new Error('offline'));
-    await rowWith('1.5 km');
+    await blockWith('1.5 km');
     fireEvent.click(saveButton());
 
     expect((await screen.findByRole('alert')).textContent).toBe("Couldn't save the treadmill workout to Garmin Connect.");
@@ -201,23 +215,33 @@ describe('WorkoutTreadmill', () => {
 
   it('moves the time when the slider moves', async () => {
     setup();
-    const row = await rowWith('1.5 km');
+    const row = await blockWith('1.5 km');
     fireEvent.change(await paceSlider(), { target: { value: 340 } });
     expect(field(row, 'Time').value).toBe('8:30');
     expect(field(row, 'Pace').value).toBe('5:40');
     expect(screen.getByText('Converted total ≈ 8:30')).toBeTruthy();
   });
 
+  it('moves the slider one second per km at a time', async () => {
+    setup();
+    const row = await blockWith('1.5 km');
+    const slider = await paceSlider();
+    expect(slider.getAttribute('step')).toBe('1');
+    fireEvent.change(slider, { target: { value: 333 } });
+    expect(field(row, 'Time').value).toBe('8:20');
+    expect(field(row, 'Pace').value).toBe('5:33');
+  });
+
   it('moves the slider when a pace is typed', async () => {
     setup();
-    const row = await rowWith('1.5 km');
+    const row = await blockWith('1.5 km');
     fireEvent.change(field(row, 'Pace'), { target: { value: '5:20' } });
     expect((await paceSlider()).getAttribute('aria-valuenow')).toBe('320');
   });
 
   it('pins the slider to its end for a typed pace beyond the margin', async () => {
     setup();
-    const row = await rowWith('1.5 km');
+    const row = await blockWith('1.5 km');
     fireEvent.change(field(row, 'Pace'), { target: { value: '4:00' } });
     expect((await paceSlider()).getAttribute('aria-valuenow')).toBe('315');
     expect(field(row, 'Time').value).toBe('6:00');
@@ -225,7 +249,7 @@ describe('WorkoutTreadmill', () => {
 
   it('keeps the slider at the last valid pace on invalid input', async () => {
     setup();
-    const row = await rowWith('1.5 km');
+    const row = await blockWith('1.5 km');
     fireEvent.change(field(row, 'Time'), { target: { value: 'abc' } });
     expect((await paceSlider()).getAttribute('aria-valuenow')).toBe('330');
   });
@@ -251,7 +275,7 @@ describe('WorkoutTreadmill', () => {
 
   it('cancel returns to the list without saving', async () => {
     const { workouts, management } = setup();
-    await rowWith('1.5 km');
+    await blockWith('1.5 km');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(workouts.actions.importWorkout).not.toHaveBeenCalled();
     expect(workouts.actions.setSelected).toHaveBeenCalledWith();

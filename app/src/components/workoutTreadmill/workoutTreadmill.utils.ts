@@ -13,6 +13,7 @@ import {
   IGarminWorkout,
   ITreadmillConversion,
   ITreadmillRow,
+  ITreadmillRowNode,
   NotConvertedReason,
   StepPath
 } from './workoutTreadmill.types';
@@ -101,3 +102,15 @@ export const applyEdits = (conversion: ITreadmillConversion, secondsByKey: Recor
 export const convertedTotalSeconds = (rows: ITreadmillRow[], secondsByKey: Record<string, number>): number =>
   rows.filter((row) => row.converted)
     .reduce((total, row) => total + (secondsByKey[row.key] ?? 0) * row.multiplier, 0);
+
+/** The flat, depth-first rows as a tree: each repeat row holds the rows one level deeper inside it. */
+export const groupRows = (rows: ITreadmillRow[]): ITreadmillRowNode[] => {
+  const roots: ITreadmillRowNode[] = [];
+  const open: ITreadmillRowNode[] = []; // open[d] = the repeat currently containing depth d + 1
+  rows.forEach((row) => {
+    const node = { row, children: [] };
+    (row.depth === 0 ? roots : open[row.depth - 1].children).push(node);
+    open[row.depth] = node;
+  });
+  return roots;
+};

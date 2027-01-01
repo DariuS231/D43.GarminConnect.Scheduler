@@ -56,3 +56,9 @@ export interface IGarminWorkout {
   workoutSegments: Array<{ workoutSteps?: IGarminStep[]; [field: string]: unknown }>;
   [field: string]: unknown;
 }
+
+/** A row with the rows nested under it (a repeat group's steps). */
+export interface ITreadmillRowNode {
+  row: ITreadmillRow;
+  children: ITreadmillRowNode[];
+}
