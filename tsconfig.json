@@ -27,7 +27,9 @@
     "esModuleInterop": true,
     "downlevelIteration": true,
     /* Don't type-check .d.ts files in node_modules (vitest/@types/node need a newer TS) */
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    /* Allow importing JSON test fixtures */
+    "resolveJsonModule": true
   },
   "include": [
     "app/src/**/*"

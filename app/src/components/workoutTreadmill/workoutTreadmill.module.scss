@@ -1,0 +1,17 @@
+@import '../../assets/styles/base';
+
+// Small outlined fields in the steps table.
+.workoutTreadmillStepInput {
+  display: inherit;
+  width: 6.5rem;
+  @include mui-input-reset(8.5px 14px);
+}
+
+// Filled name field, as in the importer.
+.workoutTreadmillNameInput {
+  display: inherit;
+  @include mui-input-reset(25px 12px 8px);
+  label {
+    margin-top: -5px;
+  }
+}

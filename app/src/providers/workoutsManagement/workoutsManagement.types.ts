@@ -9,4 +9,5 @@ export enum WorkoutScreen {
   List,
   Schedule,
   Import,
+  Treadmill,
 }

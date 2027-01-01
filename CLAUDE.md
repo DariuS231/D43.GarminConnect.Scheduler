@@ -18,7 +18,11 @@ pnpm test               # vitest, once, in the local timezone
 pnpm run test:tz        # vitest in UTC, America/Los_Angeles and Asia/Tokyo (what CI runs)
 pnpm test app/src/providers/workouts/workouts.provider.test.tsx -t "schedules"   # one file / one test (no `--`: vitest ignores filters after it)
 pnpm run package:chrome # clean, build app/src/index.tsx without content hash, copy manifest + logos into dist/
+pnpm run dev:chrome     # Chrome for Testing on Garmin Connect with the extension loaded; rebuilds + reloads on change
+pnpm run check:treadmill --dry-run      # end-to-end treadmill check on real Garmin (without --dry-run it saves a copy)
 ```
+
+- `dev:chrome` and `check:treadmill` (in `scripts/`) use Chrome for Testing, downloaded on first run into `~/.cache/d43-garmin-scheduler/`, because Google Chrome ignores `--load-extension` since Chrome 137. Both share the git-ignored `.chrome-profile/`, which holds the Garmin session cookies: never commit or share it, and don't run the two at once (the profile is locked). `check:treadmill` without `--dry-run` creates a real workout in the signed-in account (`--delete-copy` removes it afterwards). Its comparison logic is `scripts/treadmillCheck.lib.mjs`, unit-tested with the fixtures.
 
 - Load `dist/` as an unpacked extension in `chrome://extensions` to test against real Garmin Connect.
 - `package:chrome` must use `buildJs` (`--no-content-hash`), because the manifest references the fixed names `index.js` and `index.css`. `pnpm run build` (HTML entry, hashed) is only for the dev page.
@@ -41,6 +45,8 @@ Work branches target `develop`; `develop` is merged into `master` to release. `.
 Feature providers are mounted only while their app is open, so their state resets each time it is opened.
 
 **Garmin API access (`providers/garminApi`)**: all HTTP goes through `GarminApiContext.actions` (`get`, `post`, `remove`, `wait`). The provider calls `https://connect.garmin.com/gc-api` with the logged-in user's session cookies and sends the CSRF token it reads from Garmin's `<meta name="csrf-token">` as a `connect-csrf-token` header. No auth token is handled. Endpoints in use: `/workout-service/workouts`, `/workout-service/workout/{id}`, `/workout-service/schedule/{workoutId}` (POST to schedule, DELETE `/schedule/{scheduleId}` to unschedule), `/calendar-service/year/{y}/month/{m}`, `/activitylist-service/...`. These are undocumented Garmin endpoints and may change without notice.
+
+**Treadmill conversion (`components/workoutTreadmill`)**: converts a workout's distance steps that have a pace range into time steps (pace = range midpoint rounded to 5 s/km), shows an editable review screen (`WorkoutScreen.Treadmill`), and saves a copy through `createWorkoutPayload` + `importWorkout`. All logic is pure and tested in `workoutTreadmill.utils.ts` and `workoutTreadmill.math.ts`, using fixtures built from real Garmin exports; Garmin JSON constants are in `workoutTreadmill.garmin.ts`. Overwriting the original workout (stage 2) isn't built yet: it needs Garmin's update request recorded first. Design and plan are in `docs/superpowers/`. `data/` (git-ignored) holds raw exports with personal data; never commit it.
 
 **Local dev mocks**: `GarminApiContext.state.isLocalHost` is true on `http://localhost:*`. `WorkoutsProvider.get` and `ActivitiesProvider.get` then return `*.mock.ts` data after a 3 s delay. Other calls, including all of `ScheduleProvider` and every write, still hit the real API and fail on localhost.
 

@@ -16,12 +16,15 @@
     "test:watch": "vitest",
     "test:tz": "TZ=UTC vitest run && TZ=America/Los_Angeles vitest run && TZ=Asia/Tokyo vitest run",
     "start": "parcel app/index.html --open",
+    "dev:chrome": "node scripts/dev-chrome.mjs",
+    "check:treadmill": "node scripts/check-treadmill.mjs",
     "zip": "npm-build-zip --source=dist"
   },
   "author": "",
   "license": "ISC",
   "devDependencies": {
     "@parcel/transformer-sass": "^2.6.0",
+    "@puppeteer/browsers": "^2.13.2",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/chrome": "^0.0.190",
@@ -41,11 +44,13 @@
     "npm-build-zip": "^1.0.3",
     "parcel": "^2.6.0",
     "parcel-bundler": "^1.12.5",
+    "playwright-core": "^1.66.1",
     "rimraf": "^6.1.0",
     "sass": "^1.52.1",
     "typescript": "^4.7.2",
     "vitest": "^3.2.7",
-    "vsc-base": "^0.9.11"
+    "vsc-base": "^0.9.11",
+    "web-ext": "^10.10.0"
   },
   "dependencies": {
     "@date-io/moment": "^2.14.0",
