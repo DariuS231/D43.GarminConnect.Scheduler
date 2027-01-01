@@ -191,6 +191,54 @@ describe('WorkoutTreadmill', () => {
     expect(saveButton()).toHaveProperty('disabled', false);
   });
 
+  const paceSlider = async (): Promise<HTMLInputElement> =>
+    (await screen.findAllByRole('slider', { name: 'Pace slider' }))[0] as HTMLInputElement;
+
+  it('shows a pace slider for each converted step', async () => {
+    setup({ details: original });
+    expect(await screen.findAllByRole('slider', { name: 'Pace slider' })).toHaveLength(7);
+  });
+
+  it('moves the time when the slider moves', async () => {
+    setup();
+    const row = await rowWith('1.5 km');
+    fireEvent.change(await paceSlider(), { target: { value: 340 } });
+    expect(field(row, 'Time').value).toBe('8:30');
+    expect(field(row, 'Pace').value).toBe('5:40');
+    expect(screen.getByText('Converted total ≈ 8:30')).toBeTruthy();
+  });
+
+  it('moves the slider when a pace is typed', async () => {
+    setup();
+    const row = await rowWith('1.5 km');
+    fireEvent.change(field(row, 'Pace'), { target: { value: '5:20' } });
+    expect((await paceSlider()).getAttribute('aria-valuenow')).toBe('320');
+  });
+
+  it('pins the slider to its end for a typed pace beyond the margin', async () => {
+    setup();
+    const row = await rowWith('1.5 km');
+    fireEvent.change(field(row, 'Pace'), { target: { value: '4:00' } });
+    expect((await paceSlider()).getAttribute('aria-valuenow')).toBe('315');
+    expect(field(row, 'Time').value).toBe('6:00');
+  });
+
+  it('keeps the slider at the last valid pace on invalid input', async () => {
+    setup();
+    const row = await rowWith('1.5 km');
+    fireEvent.change(field(row, 'Time'), { target: { value: 'abc' } });
+    expect((await paceSlider()).getAttribute('aria-valuenow')).toBe('330');
+  });
+
+  it('turns the slider orange off target', async () => {
+    setup();
+    const slider = await paceSlider();
+    const root = (): Element => slider.closest('.MuiSlider-root') as Element;
+    expect(root().classList.contains('MuiSlider-colorPrimary')).toBe(true);
+    fireEvent.change(slider, { target: { value: 340 } });
+    expect(root().classList.contains('MuiSlider-colorWarning')).toBe(true);
+  });
+
   it('cancel returns to the list without saving', async () => {
     const { workouts, management } = setup();
     await rowWith('1.5 km');

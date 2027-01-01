@@ -12,13 +12,22 @@ import Grid from '@mui/material/Grid';
 import Paper from '@mui/material/Paper';
 import TableContainer from '@mui/material/TableContainer';
 import Toolbar from '@mui/material/Toolbar';
+import Slider from '@mui/material/Slider';
 import { WorkoutsDialog } from '../workoutsDialog';
 import { WorkoutsContext } from '../../providers/workouts';
 import { LoadingContext } from '../../providers/loading';
 import { WorkoutScreen, WorkoutsManagementContext } from '../../providers/workoutsManagement';
 import { createWorkoutPayload } from '../workoutImporter/workoutImporter.utils';
 import { applyEdits, convertedTotalSeconds, convertToTreadmill } from './workoutTreadmill.utils';
-import { formatDistance, formatDuration, paceSecondsPerKm, parseDuration, secondsFromPace } from './workoutTreadmill.math';
+import {
+  formatDistance,
+  formatDuration,
+  isOnTarget,
+  paceSecondsPerKm,
+  parseDuration,
+  secondsFromPace,
+  sliderBounds
+} from './workoutTreadmill.math';
 import { ITreadmillConversion, ITreadmillRow, NotConvertedReason } from './workoutTreadmill.types';
 
 import * as classes from './workoutTreadmill.module.scss';
@@ -118,6 +127,40 @@ export const WorkoutTreadmill = (): JSX.Element => {
     setSecondsByKey({ ...secondsByKey, [row.key]: seconds });
   };
 
+  /** Sets a row's seconds from its slider, replacing whatever was typed in its fields. */
+  const onSlide = (row: ITreadmillRow, pace: number): void => {
+    const keys = [fieldKey(row, 'pace'), fieldKey(row, 'time')];
+    setTextByKey({ ...textByKey, [keys[0]]: '', [keys[1]]: '' });
+    setInvalidKeys({ ...invalidKeys, [keys[0]]: false, [keys[1]]: false });
+    setSecondsByKey({ ...secondsByKey, [row.key]: secondsFromPace(row.distanceMeters as number, pace) });
+  };
+
+  const renderSlider = (row: ITreadmillRow): JSX.Element => {
+    const range = row.paceRange as [number, number];
+    const { min, max } = sliderBounds(range);
+    const pace = paceSecondsPerKm(row.distanceMeters as number, secondsByKey[row.key]);
+    const paceLabel = (value: number): string => formatDuration(Math.round(value));
+    return (
+      <TableRow key={`${row.key}:slider`}>
+        <TableCell colSpan={4} sx={{ pl: 4 + row.depth * 3, pr: 4, pt: 0 }}>
+          <Slider
+            aria-label="Pace slider"
+            size="small"
+            min={min}
+            max={max}
+            step={5}
+            value={Math.min(max, Math.max(min, pace))}
+            marks={[...new Set(range)].map((value) => ({ value, label: paceLabel(value) }))}
+            valueLabelDisplay="auto"
+            valueLabelFormat={paceLabel}
+            color={isOnTarget(pace, range) ? 'primary' : 'warning'}
+            onChange={(_, value) => onSlide(row, value as number)}
+          />
+        </TableCell>
+      </TableRow>
+    );
+  };
+
   const displayed = (row: ITreadmillRow, field: Field): string => {
     const key = fieldKey(row, field);
     if (textByKey[key]) {
@@ -168,7 +211,7 @@ export const WorkoutTreadmill = (): JSX.Element => {
   };
 
   const renderRow = (row: ITreadmillRow): JSX.Element => (
-    <TableRow key={row.key}>
+    <TableRow key={row.key} sx={row.converted ? { '& td': { borderBottom: 0 } } : undefined}>
       <TableCell sx={{ pl: 2 + row.depth * 3 }}>{renderStep(row)}</TableCell>
       <TableCell>{row.distanceMeters !== undefined ? formatDistance(row.distanceMeters) : ''}</TableCell>
       {row.converted
@@ -235,7 +278,9 @@ export const WorkoutTreadmill = (): JSX.Element => {
                     <TableCell>Time</TableCell>
                   </TableRow>
                 </TableHead>
-                <TableBody>{rows.map(renderRow)}</TableBody>
+                <TableBody>
+                  {rows.map((row) => row.converted ? [renderRow(row), renderSlider(row)] : renderRow(row))}
+                </TableBody>
               </Table>
             </TableContainer>
           </Grid>
