@@ -22,6 +22,8 @@ export interface ITreadmillRow {
   distanceMeters?: number;
   /** Converted rows only. */
   seconds?: number;
+  /** Converted rows only: the target range as [fast, slow] pace in s/km. */
+  paceRange?: [number, number];
   /** Step rows: the step's note before conversion. */
   description?: string | null;
   /** False for repeat rows and unchanged steps. */

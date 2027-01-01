@@ -156,6 +156,27 @@ describe('convertToTreadmill', () => {
   });
 });
 
+describe('paceRange', () => {
+  it.each([[3.333, 3.542], [3.542, 3.333]])('is [fast, slow] in s/km for values %s and %s', (one, two) => {
+    const [row] = convertToTreadmill(workoutOf(step({ targetValueOne: one, targetValueTwo: two }))).rows;
+    const [fast, slow] = row.paceRange as [number, number];
+    expect(fast).toBeCloseTo(282.33, 1);
+    expect(slow).toBeCloseTo(300.03, 1);
+  });
+
+  it('is a single pace for a single-bound target', () => {
+    const [row] = convertToTreadmill(workoutOf(step({ targetValueOne: 3.0, targetValueTwo: 0 }))).rows;
+    const [fast, slow] = row.paceRange as [number, number];
+    expect(fast).toBeCloseTo(333.33, 1);
+    expect(slow).toBeCloseTo(333.33, 1);
+  });
+
+  it('is absent on unchanged rows', () => {
+    const [row] = convertToTreadmill(workoutOf(step({ endCondition: lapButton, endConditionValue: null }))).rows;
+    expect(row.paceRange).toBeUndefined();
+  });
+});
+
 describe('appendPaceNote', () => {
   it('appends the pace to the note', () => {
     expect(appendPaceNote(' Active ', 290)).toBe('Active @ 4:50');

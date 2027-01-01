@@ -4,10 +4,12 @@ import {
   defaultSecondsForDistance,
   formatDistance,
   formatDuration,
+  isOnTarget,
   midpointSpeed,
   paceSecondsPerKm,
   parseDuration,
-  secondsFromPace
+  secondsFromPace,
+  sliderBounds
 } from './workoutTreadmill.math';
 
 const mid = (a: number, b: number): number => midpointSpeed(a, b) as number;
@@ -85,5 +87,28 @@ describe('formatDistance', () => {
     expect(formatDistance(1000)).toBe('1 km');
     expect(formatDistance(1500)).toBe('1.5 km');
     expect(formatDistance(21100)).toBe('21.1 km');
+  });
+});
+
+describe('sliderBounds', () => {
+  it('spans the range plus 15 s/km, snapped outward to 5 s', () => {
+    expect(sliderBounds([282.33, 300.03])).toEqual({ min: 265, max: 320 });
+    expect(sliderBounds([290, 300])).toEqual({ min: 275, max: 315 });
+  });
+
+  it('spans a single pace plus and minus 15 s/km', () => {
+    expect(sliderBounds([333.33, 333.33])).toEqual({ min: 315, max: 350 });
+  });
+});
+
+describe('isOnTarget', () => {
+  it('includes both ends of the range', () => {
+    expect(isOnTarget(282.33, [282.33, 300.03])).toBe(true);
+    expect(isOnTarget(300.03, [282.33, 300.03])).toBe(true);
+  });
+
+  it('is false outside the range', () => {
+    expect(isOnTarget(281, [282.33, 300.03])).toBe(false);
+    expect(isOnTarget(301, [282.33, 300.03])).toBe(false);
   });
 });

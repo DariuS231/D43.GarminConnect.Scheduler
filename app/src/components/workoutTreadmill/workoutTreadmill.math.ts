@@ -52,3 +52,12 @@ export const parseDuration = (text: string): number | undefined => {
 
 export const formatDistance = (meters: number): string =>
   meters < 1000 ? `${Math.round(meters)} m` : `${Number((meters / 1000).toFixed(2))} km`;
+
+/** Pace slider bounds: the target range plus `margin` s/km each side, snapped outward to 5 s. */
+export const sliderBounds = ([fast, slow]: [number, number], margin = 15): { min: number; max: number } => ({
+  min: Math.floor((fast - margin) / 5) * 5,
+  max: Math.ceil((slow + margin) / 5) * 5
+});
+
+/** Whether a pace (s/km) is within the target range, ends included. */
+export const isOnTarget = (pace: number, [fast, slow]: [number, number]): boolean => pace >= fast && pace <= slow;

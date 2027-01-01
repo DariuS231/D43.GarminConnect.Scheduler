@@ -42,7 +42,12 @@ const convertStep = (step: Step, base: Omit<ITreadmillRow, 'kind' | 'label' | 'c
   step.endCondition = { ...TIME_END_CONDITION };
   step.endConditionValue = seconds;
   step.preferredEndConditionUnit = TIME_PREFERRED_UNIT;
-  return { ...row, distanceMeters, seconds, converted: true };
+  const paces = [step.targetValueOne, step.targetValueTwo]
+    .filter((v): v is number => typeof v === 'number' && v > 0)
+    .map((speed) => 1000 / speed)
+    .sort((a, b) => a - b);
+  const paceRange: [number, number] = [paces[0], paces[paces.length - 1]];
+  return { ...row, distanceMeters, seconds, paceRange, converted: true };
 };
 
 const walk = (steps: Step[], parent: StepPath, depth: number, multiplier: number, rows: ITreadmillRow[]): void => {
