@@ -98,6 +98,23 @@ describe('WorkoutTreadmill', () => {
     expect(screen.getByLabelText(/Workout name/)).toHaveProperty('value', 'Tzn-Z2 + Tempo (Treadmill)');
   });
 
+  it('names the workout in the title and explains the screen, like the other dialogs', async () => {
+    setup({ details: original });
+    expect(await screen.findByText('Treadmill version of Tzn-Z2 + Tempo')).toBeTruthy();
+    expect(screen.getByText(/Distance steps with a pace range are converted to time/)).toBeTruthy();
+  });
+
+  it('shows readable step names with the step note', async () => {
+    setup({ details: original });
+    const warmUp = await rowWith('2 km');
+    expect(within(warmUp).getByText('Warm up', { selector: 'p' })).toBeTruthy();
+    const unchanged = (await screen.findAllByRole('row'))
+      .filter((r) => r.textContent?.includes('not converted (not a distance step)'));
+    expect(within(unchanged[0]).getByText('Rest')).toBeTruthy();
+    expect(within(unchanged[0]).getByText('Easy')).toBeTruthy();
+    expect(within(unchanged[unchanged.length - 1]).getByText('Cool down')).toBeTruthy();
+  });
+
   it('recomputes time when pace is edited and the total follows', async () => {
     setup();
     const row = await rowWith('1.5 km');
@@ -128,13 +145,13 @@ describe('WorkoutTreadmill', () => {
     const details = small();
     details.workoutSegments[0].workoutSteps = [(details.workoutSegments[0].workoutSteps as IGarminStep[])[1]];
     setup({ details });
-    expect(await screen.findByText('This workout has no distance steps with a pace target to convert.')).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toBe('This workout has no distance steps with a pace target to convert.');
     expect(saveButton()).toHaveProperty('disabled', true);
   });
 
   it('shows an error and hides the loading overlay when loading fails', async () => {
     const { loading, workouts } = setup({ fail: true });
-    expect(await screen.findByText("Couldn't load this workout from Garmin Connect.")).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toBe("Couldn't load this workout from Garmin Connect.");
     expect(loading.actions.hide).toHaveBeenCalled();
     expect(saveButton()).toHaveProperty('disabled', true);
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', false);
@@ -168,7 +185,7 @@ describe('WorkoutTreadmill', () => {
     await rowWith('1.5 km');
     fireEvent.click(saveButton());
 
-    expect(await screen.findByText("Couldn't save the treadmill workout to Garmin Connect.")).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toBe("Couldn't save the treadmill workout to Garmin Connect.");
     expect(loading.actions.hide).toHaveBeenCalledTimes(2);
     expect(management.actions.setActive).not.toHaveBeenCalled();
     expect(saveButton()).toHaveProperty('disabled', false);

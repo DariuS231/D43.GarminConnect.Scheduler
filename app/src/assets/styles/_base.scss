@@ -5,3 +5,27 @@
   top: 0;
   width: 100%;
 }
+
+// Garmin Connect's page CSS restyles every <input>; restore MUI's own input styles.
+// Same reset as workoutImporter/rRuleGeneratorDatePicker, with the input's padding as a parameter.
+@mixin mui-input-reset($padding) {
+  input {
+    font: inherit !important;
+    letter-spacing: inherit !important;
+    color: currentColor !important;
+    border: 0 !important;
+    box-sizing: content-box !important;
+    background: none !important;
+    height: 1.4375em !important;
+    margin: 0 !important;
+    -webkit-tap-highlight-color: transparent !important;
+    display: block !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    padding: $padding !important;
+    box-shadow: none !important;
+  }
+  legend {
+    display: none;
+  }
+}

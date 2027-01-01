@@ -22,7 +22,7 @@ export interface ITreadmillRow {
   distanceMeters?: number;
   /** Converted rows only. */
   seconds?: number;
-  /** Converted rows: the step's note before conversion. */
+  /** Step rows: the step's note before conversion. */
   description?: string | null;
   /** False for repeat rows and unchanged steps. */
   converted: boolean;

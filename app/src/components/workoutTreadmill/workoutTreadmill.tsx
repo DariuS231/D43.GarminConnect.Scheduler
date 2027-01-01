@@ -7,6 +7,11 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import Alert from '@mui/material/Alert';
+import Grid from '@mui/material/Grid';
+import Paper from '@mui/material/Paper';
+import TableContainer from '@mui/material/TableContainer';
+import Toolbar from '@mui/material/Toolbar';
 import { WorkoutsDialog } from '../workoutsDialog';
 import { WorkoutsContext } from '../../providers/workouts';
 import { LoadingContext } from '../../providers/loading';
@@ -15,6 +20,18 @@ import { createWorkoutPayload } from '../workoutImporter/workoutImporter.utils';
 import { applyEdits, convertedTotalSeconds, convertToTreadmill } from './workoutTreadmill.utils';
 import { formatDistance, formatDuration, paceSecondsPerKm, parseDuration, secondsFromPace } from './workoutTreadmill.math';
 import { ITreadmillConversion, ITreadmillRow, NotConvertedReason } from './workoutTreadmill.types';
+
+import * as classes from './workoutTreadmill.module.scss';
+
+/** Garmin's step type keys as the Garmin Connect editor names them. */
+const STEP_NAMES: Record<string, string> = {
+  warmup: 'Warm up',
+  cooldown: 'Cool down',
+  interval: 'Run',
+  recovery: 'Recover',
+  rest: 'Rest',
+  other: 'Other'
+};
 
 const REASON_TEXT: Record<NotConvertedReason, string> = {
   'not-distance': 'not a distance step',
@@ -139,80 +156,103 @@ export const WorkoutTreadmill = (): JSX.Element => {
     return false;
   };
 
+  const renderStep = (row: ITreadmillRow): JSX.Element => {
+    const name = row.kind === 'repeat' ? row.label : STEP_NAMES[row.label] ?? row.label;
+    const note = row.description && row.description.toLowerCase() !== name.toLowerCase() ? row.description : undefined;
+    return (
+      <>
+        <Typography variant="body2">{name}</Typography>
+        {note && <Typography variant="caption" color="text.secondary">{note}</Typography>}
+      </>
+    );
+  };
+
   const renderRow = (row: ITreadmillRow): JSX.Element => (
     <TableRow key={row.key}>
-      <TableCell sx={{ pl: 2 + row.depth * 3 }}>
-        {row.description || row.label}
-      </TableCell>
-      <TableCell>{row.distanceMeters !== undefined ? formatDistance(row.distanceMeters) : '—'}</TableCell>
+      <TableCell sx={{ pl: 2 + row.depth * 3 }}>{renderStep(row)}</TableCell>
+      <TableCell>{row.distanceMeters !== undefined ? formatDistance(row.distanceMeters) : ''}</TableCell>
       {row.converted
         ? (['pace', 'time'] as Field[]).map((field) => (
           <TableCell key={field}>
-            <TextField
-              size="small"
-              variant="standard"
-              label={field === 'pace' ? 'Pace' : 'Time'}
-              value={displayed(row, field)}
-              error={!!invalidKeys[fieldKey(row, field)]}
-              onChange={(e) => onEdit(row, field, e.target.value)}
-              sx={{ width: '6rem' }}
-            />
+            <div className={classes.workoutTreadmillStepInput}>
+              <TextField
+                size="small"
+                inputProps={{ 'aria-label': field === 'pace' ? 'Pace' : 'Time' }}
+                value={displayed(row, field)}
+                error={!!invalidKeys[fieldKey(row, field)]}
+                onChange={(e) => onEdit(row, field, e.target.value)}
+              />
+            </div>
           </TableCell>
           ))
         : (
           <TableCell colSpan={2}>
-            <Typography variant="body2" color="text.secondary">
-              {row.kind === 'repeat' ? '' : `not converted (${REASON_TEXT[row.reason as NotConvertedReason]})`}
-            </Typography>
+            {row.kind === 'step' && (
+              <Typography variant="body2" color="text.secondary">
+                {`not converted (${REASON_TEXT[row.reason as NotConvertedReason]})`}
+              </Typography>
+            )}
           </TableCell>
           )}
     </TableRow>
   );
 
+  const workoutName = String(conversion?.workout.workoutName ?? selected?.workoutName ?? '');
+
   return (
     <WorkoutsDialog
-      title="Treadmill version"
+      title={`Treadmill version of ${workoutName}`}
       maxWidth="md"
       onCancelClick={onCancelClick}
       onSaveClick={onSaveClick}
       disableSaveButton={!canSave}
     >
-      {loadFailed && (
-        <DialogContentText color="error">Couldn&apos;t load this workout from Garmin Connect.</DialogContentText>
-      )}
-      {saveFailed && (
-        <DialogContentText color="error">Couldn&apos;t save the treadmill workout to Garmin Connect.</DialogContentText>
-      )}
+      <DialogContentText>
+        Distance steps with a pace range are converted to time. Adjust the pace or time of any step, then save it as a
+        new workout.
+      </DialogContentText>
+      {loadFailed && <Alert severity="error" sx={{ mt: 2 }}>Couldn&apos;t load this workout from Garmin Connect.</Alert>}
+      {saveFailed && <Alert severity="error" sx={{ mt: 2 }}>Couldn&apos;t save the treadmill workout to Garmin Connect.</Alert>}
       {conversion && !hasConverted && (
-        <DialogContentText>This workout has no distance steps with a pace target to convert.</DialogContentText>
+        <Alert severity="info" sx={{ mt: 2 }}>This workout has no distance steps with a pace target to convert.</Alert>
       )}
       {conversion && (
-        <>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Step</TableCell>
-                <TableCell>Distance</TableCell>
-                <TableCell>Pace /km</TableCell>
-                <TableCell>Time</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>{rows.map(renderRow)}</TableBody>
-          </Table>
-          <Typography sx={{ mt: 2 }}>
-            {`Converted total ≈ ${formatDuration(convertedTotalSeconds(rows, secondsByKey))}`}
-          </Typography>
-          <TextField
-            sx={{ mt: 2 }}
-            fullWidth
-            required
-            variant="filled"
-            label="Workout name"
-            value={name}
-            error={name.trim() === ''}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </>
+        <Grid container spacing={2} paddingTop={3}>
+          <Grid item xs={12}>
+            <Toolbar sx={{ pl: { sm: 2 }, pr: { xs: 1, sm: 1 } }}>
+              <Typography sx={{ flex: '80%' }} variant="h6" component="div">Steps</Typography>
+              <Typography variant="subtitle1" component="div" noWrap>
+                {`Converted total ≈ ${formatDuration(convertedTotalSeconds(rows, secondsByKey))}`}
+              </Typography>
+            </Toolbar>
+            <TableContainer component={Paper}>
+              <Table size="small" aria-label="Workout steps">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Step</TableCell>
+                    <TableCell>Distance</TableCell>
+                    <TableCell>Pace /km</TableCell>
+                    <TableCell>Time</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>{rows.map(renderRow)}</TableBody>
+              </Table>
+            </TableContainer>
+          </Grid>
+          <Grid item xs={12}>
+            <div className={classes.workoutTreadmillNameInput}>
+              <TextField
+                fullWidth
+                required
+                variant="filled"
+                label="Workout name"
+                value={name}
+                error={name.trim() === ''}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+          </Grid>
+        </Grid>
       )}
     </WorkoutsDialog>
   );

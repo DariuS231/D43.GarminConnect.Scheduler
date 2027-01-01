@@ -32,7 +32,7 @@ const notConvertedReason = (step: Step): NotConvertedReason | undefined => {
 
 /** Converts the step in place (on an already-cloned workout) and returns its row. */
 const convertStep = (step: Step, base: Omit<ITreadmillRow, 'kind' | 'label' | 'converted'>): ITreadmillRow => {
-  const row = { ...base, kind: 'step' as const, label: step.stepType?.stepTypeKey ?? '' };
+  const row = { ...base, kind: 'step' as const, label: step.stepType?.stepTypeKey ?? '', description: step.description };
   const reason = notConvertedReason(step);
   if (reason) {
     return { ...row, converted: false, reason };
@@ -42,7 +42,7 @@ const convertStep = (step: Step, base: Omit<ITreadmillRow, 'kind' | 'label' | 'c
   step.endCondition = { ...TIME_END_CONDITION };
   step.endConditionValue = seconds;
   step.preferredEndConditionUnit = TIME_PREFERRED_UNIT;
-  return { ...row, distanceMeters, seconds, description: step.description, converted: true };
+  return { ...row, distanceMeters, seconds, converted: true };
 };
 
 const walk = (steps: Step[], parent: StepPath, depth: number, multiplier: number, rows: ITreadmillRow[]): void => {
